@@ -143,6 +143,24 @@ body.editing .addbar{display:block}
 .tedit{font:inherit;font-size:11px;line-height:1;padding:2px 6px;border-radius:999px;border:1px dashed var(--line);background:var(--bg);color:var(--mut);cursor:pointer;vertical-align:middle}
 .tedit:hover{color:var(--fg);border-color:var(--fg)}
 #m-hint{margin:-6px 0 10px}
+.hregion{margin-top:22px}
+.hregion h4{display:flex;align-items:baseline;gap:8px;margin:0 0 10px}
+.hregion h4 .cnt{font-size:12px;color:var(--mut);font-weight:400}
+.homegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.hcard{text-align:left;font:inherit;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
+ padding:13px 14px;cursor:pointer;display:flex;flex-direction:column;gap:8px}
+.hcard:hover{border-color:var(--fg)}
+.hcard-top{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
+.hcard-name{font-size:15px;font-weight:600}
+.hcard-num{font-size:11.5px;color:var(--mut);font-variant-numeric:tabular-nums}
+.hbadges{display:flex;flex-wrap:wrap;gap:4px}
+.hb{font-size:10.5px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.hb.on{border-color:color-mix(in srgb,var(--ok) 50%,var(--line));color:var(--ok)}
+.hb.off{opacity:.45}
+.hb b{font-weight:600;font-variant-numeric:tabular-nums}
+.hempty{font-size:12px;color:var(--mut)}
+.backbtn{font:inherit;font-size:12.5px;background:none;border:0;padding:0;color:var(--mut);cursor:pointer;margin-bottom:6px}
+.backbtn:hover{color:var(--fg)}
 </style>
 
 </head>
@@ -233,7 +251,13 @@ h4{font-size:14px;font-weight:600;margin:0 0 6px}
   <div class="addbar" id="add-nation"></div>
  </div>
 
- <section id="profile">
+ <section id="home">
+  <h3 data-tk="home.title">조사 현황</h3>
+  <p class="sub" data-tk="home.desc"></p>
+  <div id="home-body"></div>
+ </section>
+
+ <section id="profile" hidden>
   <div id="p-head"></div>
   <div class="kpis" id="p-kpis" style="margin:14px 0 22px"></div>
   <p class="empty" id="p-none" data-tk="empty.country" hidden></p>
@@ -391,7 +415,7 @@ function norm(){
  S=RAW.surgery.map(function(r){return{_t:'surgery',_id:r.id,_r:r,국가:r.country,지표:r.metric,단위:r.unit,연도:+r.year,값:+r.value,출처:r.source,출처URL:r.source_url};});
  TXT={};RAW.texts.forEach(function(t){TXT[t.key]=t;});
  SRC=RAW.sources.map(function(r){return{_t:'sources',_id:r.id,_r:r,항목:r.item,출처:r.source,출처URL:r.source_url};});
- if(!state.country||!C.some(function(c){return c['국가']===state.country;}))state.country=C.length?C[0]['국가']:null;
+ if(state.country&&!C.some(function(c){return c['국가']===state.country;}))state.country=null;
  if(state.region&&!C.some(function(c){return c['지역']===state.region;}))state.region='';
 }
 
@@ -598,9 +622,79 @@ function paintTexts(){
  if(ttl)document.title=ttl;
 }
 
+function goCountry(name){
+ state.country=name;
+ render();
+ var el2=by('profile');
+ if(el2)el2.scrollIntoView({block:'start'});
+}
+function summarize(name){
+ var kinds={};
+ FA.forEach(function(f){if(f['국가']===name)kinds[f['구분']]=(kinds[f['구분']]||0)+1;});
+ var c=C.filter(function(x){return x['국가']===name;})[0]||{};
+ return {
+  kinds:kinds,
+  prod:P.filter(function(p){return p['국가']===name;}).length,
+  reg:R.filter(function(r){return r['국가']===name;}).length,
+  sur:uniq(S.filter(function(x){return x['국가']===name;}).map(function(x){return x['지표'];})).length,
+  facts:FA.filter(function(f){return f['국가']===name;}).length,
+  ind:(c['안과의사_백만명당']!=null?1:0)+(c['인구']!=null?1:0)+(c['스킨케어_1인당_USD']!=null?1:0)
+ };
+}
+var BADGES=[['유병률','유병률'],['수술 현황','수술'],['수가','수가'],['공공조달','조달'],['제도·보험','제도']];
+function renderHome(){
+ var host=by('home-body');if(!host)return;
+ host.replaceChildren();
+ var regions=uniq(C.map(function(c){return c['지역'];}));
+ if(state.region)regions=regions.filter(function(r){return r===state.region;});
+ regions.forEach(function(rg){
+  var list=C.filter(function(c){return c['지역']===rg;});
+  var sec=el('div','hregion');
+  var h=el('h4');h.appendChild(el('span',null,rg));
+  var nf=0,np=0;list.forEach(function(c){var s2=summarize(c['국가']);nf+=s2.facts;np+=s2.prod;});
+  h.appendChild(el('span','cnt',list.length+'개국 · 정리 항목 '+nf+'건 · 제품 '+np+'개'));
+  sec.appendChild(h);
+  var grid=el('div','homegrid');
+  list.forEach(function(c){
+   var s2=summarize(c['국가']);
+   var card=el('button','hcard');card.type='button';
+   var top=el('div','hcard-top');
+   top.appendChild(el('span','hcard-name',c['국가']));
+   if(c['데이터검증']==='확인필요')top.appendChild(el('span','chip-w','확인필요'));
+   card.appendChild(top);
+   var nums=[];
+   if(c['안과의사_백만명당']!=null)nums.push('안과의사 '+f1(c['안과의사_백만명당']));
+   if(c['인구']!=null)nums.push('인구 '+fi(c['인구']));
+   if(c['퍼스널케어_1인당_USD']!=null)nums.push('퍼스널케어 '+usd(c['퍼스널케어_1인당_USD'])+'/인');
+   card.appendChild(el('div','hcard-num',nums.length?nums.join(' · '):'기본 지표 없음'));
+   var bs=el('div','hbadges');
+   function badge(label,n){
+    var b=el('span','hb '+(n?'on':'off'));
+    b.appendChild(el('span',null,label));
+    if(n){b.appendChild(document.createTextNode(' '));b.appendChild(el('b',null,String(n)));}
+    bs.appendChild(b);
+   }
+   BADGES.forEach(function(p2){badge(p2[1],s2.kinds[p2[0]]||0);});
+   badge('기기등록',s2.reg);
+   badge('제품',s2.prod);
+   badge('추이',s2.sur);
+   card.appendChild(bs);
+   card.onclick=function(){goCountry(c['국가']);};
+   grid.appendChild(card);
+  });
+  if(!list.length)grid.appendChild(el('p','hempty','이 지역에는 아직 국가가 없습니다.'));
+  sec.appendChild(grid);
+  host.appendChild(sec);
+ });
+ if(!regions.length)host.appendChild(el('p','hempty','아직 조사한 국가가 없습니다.'));
+}
+
 function render(){
  paintTexts();
- var c=cur();if(!c)return;
+ var home=!state.country;
+ document.querySelectorAll('#home').forEach(function(x){x.hidden=!home;});
+ document.querySelectorAll('#profile').forEach(function(x){x.hidden=home;});
+ document.querySelectorAll('#compare').forEach(function(x){x.hidden=!home;});
  set('n-countries',C.length);set('n-facts',FA.length);
  set('n-srcs',FA.filter(function(f){return f['출처URL'];}).length);
  set('n-products',P.length);set('n-reg',R.length);
@@ -608,10 +702,7 @@ function render(){
  var tabs=by('region-tabs');tabs.replaceChildren();
  [{k:'',n:'전체'}].concat(uniq(C.map(function(x){return x['지역'];})).map(function(r){return{k:r,n:r};})).forEach(function(t){
   var b=el('button','tab'+(state.region===t.k?' on':''),t.n);b.type='button';
-  b.onclick=function(){state.region=t.k;
-   var cs=C.filter(function(x){return !t.k||x['지역']===t.k;});
-   if(cs.length&&!cs.some(function(x){return x['국가']===state.country;}))state.country=cs[0]['국가'];
-   render();};
+  b.onclick=function(){state.region=t.k;state.country=null;render();};
   tabs.appendChild(b);});
 
  var chips=by('country-chips');chips.replaceChildren();
@@ -619,10 +710,15 @@ function render(){
   var b=el('button','chip'+(x['국가']===state.country?' on':''));b.type='button';
   b.appendChild(el('span',null,x['국가']));
   if(x['데이터검증']==='확인필요')b.appendChild(el('span','chip-w','확인필요'));
-  b.onclick=function(){state.country=x['국가'];render();by('profile').scrollIntoView({block:'start'});};
+  b.onclick=function(){goCountry(x['국가']);};
   chips.appendChild(b);});
 
+ if(home){renderHome();drawCompare();mountAdd('add-nation','countries',{region:state.region||''},'+ 국가 추가');return;}
+ var c=cur();if(!c){state.country=null;return;}
  var head=by('p-head');head.replaceChildren();
+ var back=el('button','backbtn',T('home.back','← 전체 보기'));back.type='button';
+ back.onclick=function(){state.country=null;render();window.scrollTo(0,0);};
+ head.appendChild(back);
  var h=el('div','phead-main');
  h.appendChild(el('span','phead-region',c['지역']));h.appendChild(el('span','phead-name',c['국가']));
  if(c['데이터검증']==='확인필요')h.appendChild(el('span','badge warn','확인 필요'));
@@ -797,7 +893,7 @@ function drawCompare(){
  cov.forEach(function(r){var trr=el('tr');
   trr.appendChild(el('td','mut',r['지역']));
   var td=el('td');var b=el('button','linkbtn',r['국가']);b.type='button';
-  b.onclick=function(){state.country=r['국가'];state.region='';render();by('profile').scrollIntoView({block:'start'});};
+  b.onclick=function(){state.region='';goCountry(r['국가']);};
   td.appendChild(b);trr.appendChild(td);
   ['기본지표','뷰티매출','유병률','수술현황','수가','경쟁제품','기기등록'].forEach(function(f){
    var t=el('td','dot');t.appendChild(el('span',r[f]==='●'?'on':'off',r[f]));trr.appendChild(t);});
@@ -831,7 +927,7 @@ function drawScatter(){
   c.addEventListener('pointerenter',function(){tip.show([{k:d['국가'],v:''},{k:'안과의사',v:f1(d['안과의사_백만명당'])+' /백만명'},
    {k:'인구',v:fi(d['인구'])},{k:'1인당 퍼스널케어',v:usd(d['퍼스널케어_1인당_USD'])},{k:'',v:'클릭하면 국가 상세로'}],cx,cy-r);});
   c.addEventListener('pointerleave',tip.hide);
-  c.addEventListener('click',function(){tip.hide();state.country=d['국가'];state.region='';render();by('profile').scrollIntoView({block:'start'});});
+  c.addEventListener('click',function(){tip.hide();state.region='';goCountry(d['국가']);});
   s.appendChild(c);txt(s,cx,cy-r-5,'blab',d['국가'],'middle');});
 }
 function drawPrice(){
@@ -942,6 +1038,7 @@ async function boot(){
  by('m-del').addEventListener('click',deleteEditor);
  by('m-cancel').addEventListener('click',closeEditor);
  by('modal').addEventListener('click',function(e){if(e.target===this)closeEditor();});
+ by('compare').addEventListener('toggle',function(){if(this.open&&C.length)drawCompare();});
  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!by('modal').hidden)closeEditor();});
  sb.auth.onAuthStateChange(function(_e,s){
   var had=!!session;session=s;
