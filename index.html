@@ -140,6 +140,9 @@ body.editing .addbar{display:block}
 .signin .sub{margin:0 0 8px}
 .signin .gate-form{margin:0}
 .loading{font-size:12.5px;color:var(--mut);padding:30px 0}
+.tedit{font:inherit;font-size:11px;line-height:1;padding:2px 6px;border-radius:999px;border:1px dashed var(--line);background:var(--bg);color:var(--mut);cursor:pointer;vertical-align:middle}
+.tedit:hover{color:var(--fg);border-color:var(--fg)}
+#m-hint{margin:-6px 0 10px}
 </style>
 
 </head>
@@ -199,8 +202,8 @@ h4{font-size:14px;font-weight:600;margin:0 0 6px}
 <div id="app">
  <div class="topbar">
   <div>
-   <h1>클리네올 해외 안과시장 자료집</h1>
-   <p class="stamp">눈꺼풀세정제 해외 진출 조사 · 최초 데이터 2026년 12월 07일 기준</p>
+   <h1 data-tk="site.title">클리네올 해외 안과시장 자료집</h1>
+   <p class="stamp" data-tk="site.subtitle">눈꺼풀세정제 해외 진출 조사</p>
   </div>
   <div class="topright">
    <label class="chk" id="edit-wrap" hidden><input type="checkbox" id="editmode"> 편집 모드</label>
@@ -222,86 +225,83 @@ h4{font-size:14px;font-weight:600;margin:0 0 6px}
 
  <p class="msg" id="load-msg" hidden></p>
 
- <p class="lead">
-  조사 대상 <b id="n-countries">—</b>개국의 안과시장 자료입니다.
-  유병률·수술 현황·수가·공공조달·제도·시장 메모를 <b id="n-facts">—</b>개 항목으로 정리했고,
-  그중 <b id="n-srcs">—</b>개 항목은 원문으로 바로 넘어갑니다.
-  경쟁 눈꺼풀세정제 <b id="n-products">—</b>개, 녹내장 디바이스 등록 <b id="n-reg">—</b>건이 함께 들어 있습니다.
- </p>
+ <p class="lead" data-tk="site.lead"></p>
 
  <div class="nav">
   <div class="tabs" id="region-tabs"></div>
   <div class="chips" id="country-chips"></div>
+  <div class="addbar" id="add-nation"></div>
  </div>
 
  <section id="profile">
   <div id="p-head"></div>
   <div class="kpis" id="p-kpis" style="margin:14px 0 22px"></div>
-  <p class="empty" id="p-none" hidden>이 국가는 아직 비어 있습니다. 편집 모드를 켜면 바로 채울 수 있습니다.</p>
+  <p class="empty" id="p-none" data-tk="empty.country" hidden></p>
 
   <div class="blk" id="sec-prev" hidden>
-   <h3>유병률 · 환자 규모</h3>
-   <p class="sub">나라마다 집계 기준이 달라 원본 표기를 그대로 옮겼습니다. 출처를 누르면 원문이 열립니다.</p>
+   <h3 data-tk="sec.prev.title">유병률 · 환자 규모</h3>
+   <p class="sub" data-tk="sec.prev.desc"></p>
    <div class="tw"><table id="t-prev"></table></div>
    <div class="addbar" id="add-prev"></div>
   </div>
 
   <div class="blk" id="sec-surg" hidden>
-   <h3>녹내장 수술 현황</h3>
-   <p class="sub">급여 범위와 집계 코드가 나라마다 달라 국가 간 직접 비교는 어렵습니다. 각 나라의 방향과 규모를 보는 용도입니다.</p>
+   <h3 data-tk="sec.surg.title">녹내장 수술 현황</h3>
+   <p class="sub" data-tk="sec.surg.desc"></p>
    <div class="tw"><table id="t-surg"></table></div>
    <div class="addbar" id="add-surg"></div>
    <div class="two" style="margin-top:14px">
-    <div class="card" id="trend-card"><h4>연도별 추이</h4><div id="p-trend"></div><div class="addbar" id="add-year"></div></div>
+    <div class="card" id="trend-card"><h4 data-tk="card.trend.title">연도별 추이</h4><div id="p-trend"></div><div class="addbar" id="add-year"></div></div>
     <div class="card" id="p-share"></div>
    </div>
   </div>
 
   <div class="blk" id="sec-dev" hidden>
-   <h3>등록된 녹내장 디바이스</h3>
-   <p class="sub">현지 의료기기 레지스트리에 등록된 기기입니다. 등록이 있다는 것은 해당 술식이 현지에서 쓰이고 있다는 신호입니다.</p>
+   <h3 data-tk="sec.dev.title">등록된 녹내장 디바이스</h3>
+   <p class="sub" data-tk="sec.dev.desc"></p>
    <div id="p-devnote"></div>
    <div class="tw"><table id="t-dev"></table></div>
    <div class="addbar" id="add-dev"></div>
   </div>
 
   <div class="blk" id="sec-fee" hidden>
-   <h3>수가 · 수술 비용 · 공공조달</h3>
-   <p class="sub">공시 수가, 사립 병원 가격, 공공조달 계약을 모았습니다.</p>
+   <h3 data-tk="sec.fee.title">수가 · 수술 비용 · 공공조달</h3>
+   <p class="sub" data-tk="sec.fee.desc"></p>
    <div class="tw"><table id="t-fee"></table></div>
    <div class="addbar" id="add-fee"></div>
   </div>
 
   <div class="blk" id="sec-prod" hidden>
-   <h3>주요 눈꺼풀세정제</h3>
-   <p class="sub">현지 이커머스·약국에서 수집했습니다. 한화는 수집 시점 환율 기준입니다. 사진은 파일에 들어 있어서 새 제품을 추가해도 사진은 비어 있습니다.</p>
+   <h3 data-tk="sec.prod.title">주요 눈꺼풀세정제</h3>
+   <p class="sub" data-tk="sec.prod.desc"></p>
    <div id="p-prod"></div>
    <div class="addbar" id="add-prod"></div>
   </div>
 
   <div class="blk" id="sec-memo" hidden>
-   <h3>제도 · 시장 메모 · 정정</h3>
+   <h3 data-tk="sec.memo.title">제도 · 시장 메모 · 정정</h3>
+   <p class="sub" data-tk="sec.memo.desc"></p>
    <div class="tw"><table id="t-memo"></table></div>
    <div class="addbar" id="add-memo"></div>
   </div>
 
   <div class="blk">
-   <h3>이 국가의 출처</h3>
+   <h3 data-tk="sec.src.title">이 국가의 출처</h3>
    <div id="p-src"></div>
   </div>
  </section>
 
  <details id="compare">
-  <summary>전체 국가 비교</summary>
+  <summary data-tk="sec.compare.title">전체 국가 비교</summary>
   <div>
-   <p class="sub" style="margin-top:10px">● 채워짐 / ○ 비어 있음. 국가 이름을 누르면 그 나라 상세로 이동합니다.</p>
+   <p class="sub" style="margin-top:10px" data-tk="sec.compare.desc"></p>
    <div class="tw"><table id="t-cov"></table></div>
    <div class="two" style="margin-top:14px">
-    <div class="card"><h4>시장 매력도</h4>
-     <p class="sub">가로축 백만명당 안과의사, 세로축 1인당 퍼스널케어 매출, 원 크기 인구. 점선은 중간값입니다.</p>
+    <div class="card"><h4 data-tk="compare.scatter.title">시장 매력도</h4>
+     <p class="sub" data-tk="compare.scatter.desc"></p>
      <div class="host" id="c-scatter"></div></div>
-    <div class="card"><h4>국가별 제품 가격 분포</h4>
-     <p class="sub">점 하나가 제품 하나, 한화 환산가 기준입니다. 진한 점은 터피네올 계열입니다.</p>
+    <div class="card"><h4 data-tk="compare.price.title">국가별 제품 가격 분포</h4>
+     <p class="sub" data-tk="compare.price.desc"></p>
      <div class="host" id="c-price"></div></div>
    </div>
    <div class="tw" style="margin-top:14px"><table id="t-src"></table></div>
@@ -309,12 +309,13 @@ h4{font-size:14px;font-weight:600;margin:0 0 6px}
   </div>
  </details>
 
- <p class="foot">데이터는 수파베이스에 저장되고, 편집 모드에서 고친 내용은 바로 모두에게 반영됩니다.</p>
+ <p class="foot" data-tk="site.footer"></p>
 </div>
 
 <div class="modal" id="modal" hidden>
  <div class="mbox">
   <h3 id="m-title">편집</h3>
+  <p class="sub" id="m-hint" hidden></p>
   <div class="form" id="m-body"></div>
   <p class="msg" id="m-msg"></p>
   <div class="mbar">
@@ -338,7 +339,8 @@ const SUPABASE_ANON_KEY = 'sb_publishable_fqclVlsqN3lnASUAk_oqbA_XxKcdjBH';
 
 (function(){
 var sb=null, session=null, editMode=false;
-var RAW={countries:[],facts:[],products:[],registry:[],surgery:[],sources:[]};
+var RAW={countries:[],facts:[],products:[],registry:[],surgery:[],sources:[],texts:[]};
+var TXT={};
 var C=[],P=[],R=[],S=[],FA=[],SRC=[];
 var COL=['var(--c0)','var(--c1)','#7a8f6b','#9d6a7d'];
 var NS='http://www.w3.org/2000/svg';
@@ -384,8 +386,10 @@ function norm(){
  R=RAW.registry.map(function(r){return{_t:'registry',_id:r.id,_r:r,국가:r.country,기기:r.device,등록제품명:r.product_name,
   현지등록권자:r.holder,등록권자URL:r.holder_url,등록번호:r.reg_id,일자:r.reg_date,레지스트리URL:r.registry_url};});
  S=RAW.surgery.map(function(r){return{_t:'surgery',_id:r.id,_r:r,국가:r.country,지표:r.metric,단위:r.unit,연도:+r.year,값:+r.value,출처:r.source,출처URL:r.source_url};});
+ TXT={};RAW.texts.forEach(function(t){TXT[t.key]=t;});
  SRC=RAW.sources.map(function(r){return{_t:'sources',_id:r.id,_r:r,항목:r.item,출처:r.source,출처URL:r.source_url};});
- if(!state.country&&C.length)state.country=C[0]['국가'];
+ if(!state.country||!C.some(function(c){return c['국가']===state.country;}))state.country=C.length?C[0]['국가']:null;
+ if(state.region&&!C.some(function(c){return c['지역']===state.region;}))state.region='';
 }
 
 /* ---------- 편집 폼 정의 ---------- */
@@ -393,7 +397,7 @@ var KINDS=['유병률','수술 현황','기기 등록','수가','공공조달','
 function countryOpts(){return C.map(function(c){return c['국가'];});}
 var FORMS={
  facts:{label:'항목',fields:[
-  {k:'country',l:'국가',t:'select',o:countryOpts,req:1},{k:'kind',l:'구분',t:'select',o:function(){return KINDS;},req:1},
+  {k:'country',l:'국가',t:'select',o:countryOpts,req:1},{k:'kind',l:'구분',t:'combo',o:function(){return KINDS.concat(uniq(FA.map(function(f){return f['구분'];})));},req:1},
   {k:'item',l:'항목',t:'text',req:1},{k:'value',l:'값',t:'text'},{k:'note',l:'비고',t:'area',wide:1},
   {k:'source',l:'출처 이름',t:'text'},{k:'source_url',l:'출처 주소',t:'url'}]},
  products:{label:'제품',fields:[
@@ -411,8 +415,11 @@ var FORMS={
   {k:'country',l:'국가',t:'select',o:countryOpts,req:1},{k:'metric',l:'지표',t:'text',req:1},
   {k:'year',l:'연도',t:'num',req:1},{k:'value',l:'값',t:'num',req:1},{k:'unit',l:'단위',t:'text'},
   {k:'source',l:'출처 이름',t:'text'},{k:'source_url',l:'출처 주소',t:'url'}]},
- countries:{label:'국가 지표',fields:[
-  {k:'name',l:'국가',t:'text',ro:1},{k:'region',l:'지역',t:'text'},
+ countries:{label:'국가',fields:[
+  {k:'name',l:'국가 이름',t:'text',req:1},
+  {k:'code',l:'코드 (영문 소문자 2~3자, 겹치면 안 됨)',t:'text',req:1},
+  {k:'region',l:'지역',t:'combo',o:function(){return uniq(C.map(function(c){return c['지역'];}));},req:1},
+  {k:'sort_order',l:'정렬 순서 (작을수록 앞)',t:'num'},
   {k:'ophth_per_m',l:'안과의사 (백만명당)',t:'num'},{k:'population',l:'전체 인구',t:'num'},
   {k:'glaucoma',l:'녹내장',t:'text'},{k:'cataract',l:'백내장',t:'text'},{k:'dry_eye',l:'안구건조증',t:'text'},
   {k:'skincare_pc',l:'1인당 스킨케어 (USD)',t:'num'},{k:'personalcare_pc',l:'1인당 퍼스널케어 (USD)',t:'num'},
@@ -420,10 +427,20 @@ var FORMS={
   {k:'currency',l:'현지 통화',t:'text'},{k:'verified',l:'데이터 상태',t:'select',o:function(){return['확인됨','확인필요'];}},
   {k:'note',l:'비고',t:'area',wide:1},{k:'channel',l:'가격 조사 채널',t:'area',wide:1},
   {k:'skincare_src',l:'스킨케어 출처 주소',t:'url'},{k:'personalcare_src',l:'퍼스널케어 출처 주소',t:'url'}]},
- sources:{label:'공통 출처',fields:[{k:'item',l:'지표',t:'text',req:1},{k:'source',l:'출처',t:'area',wide:1},{k:'source_url',l:'출처 주소',t:'url'}]}
+ sources:{label:'공통 출처',fields:[{k:'item',l:'지표',t:'text',req:1},{k:'source',l:'출처',t:'area',wide:1},{k:'source_url',l:'출처 주소',t:'url'}]},
+ texts:{label:'문구',fields:[
+  {k:'label',l:'어디에 쓰이는 문구인지',t:'text',roEdit:1},
+  {k:'key',l:'문구 코드',t:'text',roEdit:1,req:1},
+  {k:'value',l:'내용',t:'area',wide:1},
+  {k:'hint',l:'작성 도움말',t:'text',wide:1,roEdit:1}]}
 };
 
 var modalState=null;
+function pkOf(t,row){
+ if(t==='countries')return {name:row.name};
+ if(t==='texts')return {key:row.key};
+ return {id:row.id};
+}
 function openEditor(table,row,preset){
  var spec=FORMS[table];if(!spec)return;
  modalState={table:table,row:row||null};
@@ -438,14 +455,22 @@ function openEditor(table,row,preset){
    if(!f.req)inp.appendChild(new Option('—',''));
    vals.forEach(function(v){inp.appendChild(new Option(v,v));});}
   else if(f.t==='bool'){inp=el('input');inp.type='checkbox';}
+  else if(f.t==='combo'){inp=el('input');inp.type='text';
+   var dl=el('datalist');dl.id='dl-'+f.k;
+   f.o().forEach(function(v){if(v!=null&&v!=='')dl.appendChild(new Option(v,v));});
+   inp.setAttribute('list',dl.id);w.appendChild(dl);}
   else {inp=el('input');inp.type=f.t==='num'?'number':(f.t==='url'?'url':'text');if(f.t==='num')inp.step='any';}
   inp.id='mf-'+f.k;
-  if(f.ro)inp.disabled=true;
+  if(f.ro||(f.roEdit&&row))inp.disabled=true;
   var v=row?row[f.k]:(preset&&preset[f.k]);
   if(f.t==='bool')inp.checked=!!v;else inp.value=(v==null?'':v);
   w.appendChild(inp);body.appendChild(w);});
  by('m-del').hidden=!row;
+ by('m-del').textContent='삭제';
  by('m-msg').textContent='';
+ by('m-msg').className='msg';
+ var h=by('m-hint');
+ if(h){var hv=(table==='texts'&&row&&row.hint)?row.hint:'';h.textContent=hv;h.hidden=!hv;}
  by('modal').hidden=false;
 }
 function closeEditor(){by('modal').hidden=true;modalState=null;}
@@ -461,7 +486,7 @@ function collect(){
    else if(f.t==='num'){v=Number(v);if(isNaN(v)){bad=f.l+'은(는) 숫자여야 합니다.';}}
    else if(f.t==='url'&&!/^https?:\/\//.test(v)){bad=f.l+'은(는) http:// 또는 https:// 로 시작해야 합니다.';}}
   if(f.req&&(v===null||v==='')){bad=f.l+'은(는) 꼭 넣어 주세요.';}
-  if(!f.ro)data[f.k]=v;});
+  if(!(f.ro||(f.roEdit&&modalState.row)))data[f.k]=v;});
  return bad?{err:bad}:{data:data};
 }
 
@@ -473,7 +498,7 @@ async function saveEditor(){
  by('m-msg').textContent='저장 중…';by('m-msg').className='msg';
  var t=modalState.table,row=modalState.row,res;
  if(row){
-  var key=(t==='countries')?{name:row.name}:{id:row.id};
+  var key=pkOf(t,row);
   res=await sb.from(t).update(got.data).match(key);
  }else{
   res=await sb.from(t).insert(got.data);
@@ -484,8 +509,17 @@ async function saveEditor(){
 async function deleteEditor(){
  if(!modalState||!modalState.row)return;
  var t=modalState.table,row=modalState.row;
+ if(!modalState.armed){
+  modalState.armed=true;
+  by('m-del').textContent='정말 삭제';
+  by('m-msg').className='msg bad';
+  by('m-msg').textContent = (t==='countries')
+   ? '이 국가를 지우면 이 나라의 유병률·수술·제품·기기 등록·연도별 수치가 모두 함께 지워집니다. 되돌릴 수 없습니다. 한 번 더 누르면 삭제합니다.'
+   : '되돌릴 수 없습니다. 한 번 더 누르면 삭제합니다.';
+  return;
+ }
  by('m-msg').textContent='삭제 중…';by('m-msg').className='msg';
- var key=(t==='countries')?{name:row.name}:{id:row.id};
+ var key=pkOf(t,row);
  var res=await sb.from(t).delete().match(key);
  if(res.error){by('m-msg').textContent='삭제하지 못했습니다 — '+res.error.message;by('m-msg').className='msg bad';return;}
  closeEditor();await reload();
@@ -495,6 +529,8 @@ window.__sbEditor={open:openEditor,close:closeEditor,save:saveEditor,del:deleteE
 /* ---------- 조회 helper ---------- */
 function cur(){return C.filter(function(c){return c['국가']===state.country;})[0]||C[0];}
 function factsFor(ks){return FA.filter(function(f){return f['국가']===state.country&&ks.indexOf(f['구분'])>=0;});}
+var FIXED=['유병률','수술 현황','기기 등록','수가','공공조달'];
+function factsRest(){return FA.filter(function(f){return f['국가']===state.country&&FIXED.indexOf(f['구분'])<0;});}
 function prodFor(){return P.filter(function(p){return p['국가']===state.country;}).sort(function(a,b){return (b['한화']||0)-(a['한화']||0);});}
 function regFor(){return R.filter(function(r){return r['국가']===state.country;});}
 function surFor(){return S.filter(function(s){return s['국가']===state.country;});}
@@ -531,7 +567,36 @@ function mountAdd(id,table,preset,label){
  var host=by(id);if(!host)return;host.replaceChildren();
  var b=addBtn(table,preset,label);if(b)host.appendChild(b);}
 
+function T(key,fb){var t=TXT[key];return (t&&t.value!=null&&t.value!=='')?t.value:(fb||'');}
+function fillTokens(v){
+ var regC={};R.forEach(function(r){regC[r['국가']]=1;});
+ return String(v)
+  .replace(/\{국가수\}/g,C.length)
+  .replace(/\{항목수\}/g,FA.length)
+  .replace(/\{출처수\}/g,FA.filter(function(f){return f['출처URL'];}).length)
+  .replace(/\{제품수\}/g,P.length)
+  .replace(/\{등록수\}/g,R.length)
+  .replace(/\{기기등록국가수\}/g,Object.keys(regC).length);
+}
+function paintTexts(){
+ document.querySelectorAll('[data-tk]').forEach(function(node){
+  var k=node.getAttribute('data-tk');
+  var v=TXT[k]?fillTokens(T(k)):node.getAttribute('data-fallback');
+  if(v==null)v=node.textContent;
+  node.textContent=v;
+  if(editMode&&TXT[k]){
+   var b=el('button','tedit','✎');b.type='button';b.title='이 문구 고치기';
+   b.onclick=function(ev){ev.stopPropagation();openEditor('texts',TXT[k]);};
+   node.appendChild(document.createTextNode(' '));
+   node.appendChild(b);
+  }
+ });
+ var ttl=T('site.title');
+ if(ttl)document.title=ttl;
+}
+
 function render(){
+ paintTexts();
  var c=cur();if(!c)return;
  set('n-countries',C.length);set('n-facts',FA.length);
  set('n-srcs',FA.filter(function(f){return f['출처URL'];}).length);
@@ -577,7 +642,7 @@ function render(){
   k.appendChild(t);});
 
  var prev=factsFor(['유병률']),surg=factsFor(['수술 현황']),fee=factsFor(['수가','공공조달']),
-     memo=factsFor(['제도·보험','시장 메모','정정']),devn=factsFor(['기기 등록']),
+     memo=factsRest(),devn=factsFor(['기기 등록']),
      prods=prodFor(),regs=regFor(),sur=surFor();
  var P0={country:c['국가']};
  by('sec-prev').hidden=!(prev.length||editMode);
@@ -593,6 +658,7 @@ function render(){
  tbl('t-dev',[{h:'기기',cls:'strong',v:function(r){return r['기기'];}},{h:'등록 제품명',cls:'sm',v:function(r){return r['등록제품명'];}},
   {h:'현지 등록권자',cls:'sm',v:function(r){return r['현지등록권자'];},node:function(r){return r['현지등록권자']?link(r['등록권자URL'],r['현지등록권자']+(safe(r['등록권자URL'])?' ↗':'')):null;}},
   {h:'일자',cls:'mut',v:function(r){return r['일자'];}},{h:'등록번호',cls:'mut',v:function(r){return r['등록번호'];}}],regs);
+ mountAdd('add-nation','countries',{region:(state.region||c['지역'])},'+ 국가 추가');
  mountAdd('add-prev','facts',{country:c['국가'],kind:'유병률'},'+ 유병률 항목 추가');
  mountAdd('add-surg','facts',{country:c['국가'],kind:'수술 현황'},'+ 수술 현황 추가');
  mountAdd('add-year','surgery',{country:c['국가']},'+ 연도별 수치 추가');
@@ -648,7 +714,7 @@ function drawShare(rows){
  var last=series.map(function(n,i){var h=rows.filter(function(r){return r['지표']===n&&r['연도']===yr;})[0];return{name:n,v:h?h['값']:0,i:i};}).filter(function(d){return d.v>0;});
  var tot=last.reduce(function(a,b){return a+b.v;},0);
  if(!tot){box.classList.add('hide');return;}
- box.appendChild(el('h4',null,'수술 유형별 비중'));
+ box.appendChild(el('h4',null,T('card.share.title','수술 유형별 비중')));
  box.appendChild(el('p','sharehead',yr+'년 전체 '+fi(tot)+'건'));
  var bar=el('div','sharebar');
  last.forEach(function(d){var g=el('div','seg');g.style.width=(d.v/tot*100)+'%';g.style.background=COL[d.i%COL.length];g.title=d.name;bar.appendChild(g);});
@@ -814,7 +880,7 @@ function withTimeout(promise, ms, label){
 }
 async function reload(){
  var plan=[['countries','sort_order'],['facts','sort_order'],['products',null],
-           ['registry',null],['surgery','year'],['sources','sort_order']];
+           ['registry',null],['surgery','year'],['sources','sort_order'],['texts','sort_order']];
  topMsg('자료를 불러오는 중…');
  var settled=await Promise.all(plan.map(function(pair){
   var q=sb.from(pair[0]).select('*');
