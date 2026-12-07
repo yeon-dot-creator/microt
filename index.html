@@ -815,28 +815,27 @@ function withTimeout(promise, ms, label){
 async function reload(){
  var plan=[['countries','sort_order'],['facts','sort_order'],['products',null],
            ['registry',null],['surgery','year'],['sources','sort_order']];
- for(var i=0;i<plan.length;i++){
-  var name=plan[i][0], ord=plan[i][1];
-  topMsg('자료를 불러오는 중… ('+(i+1)+'/'+plan.length+' '+name+')');
-  var r;
-  try{
-   var q=sb.from(name).select('*');
-   if(ord)q=q.order(ord);
-   r=await withTimeout(q, 20000, name);
-  }catch(e){
-   topMsg(name+' 를 불러오지 못했습니다 — '+((e&&e.message)||e)+' · 브라우저 F12 → Console 의 빨간 줄을 알려주세요.', true);
-   return;
-  }
-  if(r.error){
-   topMsg(name+' 를 불러오지 못했습니다 — '+r.error.message+(r.error.hint?(' / '+r.error.hint):''), true);
-   return;
-  }
-  RAW[name]=r.data||[];
+ topMsg('자료를 불러오는 중…');
+ var settled=await Promise.all(plan.map(function(pair){
+  var q=sb.from(pair[0]).select('*');
+  if(pair[1])q=q.order(pair[1]);
+  return withTimeout(q,25000,pair[0]).then(function(r){return {name:pair[0],r:r};},
+                                           function(e){return {name:pair[0],e:e};});
+ }));
+ var bad=[];
+ settled.forEach(function(s){
+  if(s.e){bad.push(s.name+' ('+((s.e&&s.e.message)||s.e)+')');return;}
+  if(s.r.error){bad.push(s.name+' ('+s.r.error.message+')');return;}
+  RAW[s.name]=s.r.data||[];
+ });
+ if(bad.length){
+  topMsg('불러오지 못한 자료가 있습니다 — '+bad.join(', ')+' · 새로고침해 보시고, 계속 그러면 알려주세요.',true);
+  return;
  }
  try{
   norm();authUI();render();
  }catch(e){
-  topMsg('화면을 그리는 중 오류가 났습니다 — '+((e&&e.message)||e), true);
+  topMsg('화면을 그리는 중 오류가 났습니다 — '+((e&&e.message)||e),true);
   return;
  }
  topMsg('');
@@ -875,7 +874,6 @@ async function boot(){
  });
  var got=await sb.auth.getSession();
  session=got.data.session;
- topMsg('자료를 불러오는 중…');
  try{ await reload(); }
  catch(e){ topMsg('불러오기 실패 — '+((e&&e.message)||e), true); }
  var t=null;
