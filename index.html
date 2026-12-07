@@ -161,6 +161,12 @@ body.editing .addbar{display:block}
 .hempty{font-size:12px;color:var(--mut)}
 .backbtn{font:inherit;font-size:12.5px;background:none;border:0;padding:0;color:var(--mut);cursor:pointer;margin-bottom:6px}
 .backbtn:hover{color:var(--fg)}
+.imgfld{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.imgprev{max-width:190px;max-height:190px;border-radius:8px;border:1px solid var(--line);object-fit:contain;background:var(--bg)}
+.imgnone{font-size:12px;color:var(--mut)}
+.imgfld input[type=file]{font:inherit;font-size:12.5px;color:var(--mut);max-width:100%}
+.fxtag{font-size:10px;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--mut);margin-left:6px;vertical-align:1px}
+.fxnote{font-size:12px;color:var(--mut);margin:0 0 10px}
 </style>
 
 </head>
@@ -404,7 +410,7 @@ function norm(){
   스킨케어_USD:r.skincare_usd,스킨케어_1인당_USD:r.skincare_pc,
   퍼스널케어_USD:r.personalcare_usd,퍼스널케어_1인당_USD:r.personalcare_pc,
   스킨케어_구성:r.skincare_mix,퍼스널케어_구성:r.personalcare_mix,
-  조사채널:r.channel,현지통화:r.currency,데이터검증:r.verified,비고:r.note,
+  조사채널:r.channel,현지통화:r.currency,통화코드:r.currency_code,데이터검증:r.verified,비고:r.note,
   스킨케어_출처URL:r.skincare_src,퍼스널케어_출처URL:r.personalcare_src,인구_출처URL:r.population_src};});
  FA=RAW.facts.map(function(r){return{_t:'facts',_id:r.id,_r:r,국가:r.country,구분:r.kind,항목:r.item,값:r.value,비고:r.note,출처:r.source,출처URL:r.source_url};});
  P=RAW.products.map(function(r){return{_t:'products',_id:r.id,_r:r,국가:r.country,제품명:r.product,제조사:r.maker,제조국:r.maker_origin,
@@ -431,10 +437,11 @@ var FORMS={
  products:{label:'제품',fields:[
   {k:'country',l:'국가',t:'select',o:countryOpts,req:1},{k:'product',l:'제품명',t:'text',req:1},
   {k:'maker',l:'제조사',t:'text'},{k:'maker_origin',l:'제조국',t:'text'},
-  {k:'price_local',l:'현지가',t:'num'},{k:'currency',l:'현지 통화',t:'text'},{k:'price_krw',l:'한화(원)',t:'num'},
+  {k:'price_local',l:'현지가',t:'num'},{k:'currency',l:'현지 통화',t:'text'},{k:'price_krw',l:'한화(원) — 비워 두면 환율로 자동 계산',t:'num'},
   {k:'terpineol',l:'터피네올 함유',t:'bool'},{k:'tea_tree',l:'티트리 함유',t:'bool'},
   {k:'ingredients',l:'주요 원재료',t:'area',wide:1},{k:'note',l:'비고',t:'area',wide:1},
-  {k:'listing',l:'판매처 이름',t:'text'},{k:'listing_url',l:'판매처 주소',t:'url'}]},
+  {k:'listing',l:'판매처 이름',t:'text'},{k:'listing_url',l:'판매처 주소',t:'url'},
+  {k:'photo_key',l:'사진',t:'img',wide:1}]},
  registry:{label:'기기 등록',fields:[
   {k:'country',l:'국가',t:'select',o:countryOpts,req:1},{k:'device',l:'기기',t:'text',req:1},
   {k:'product_name',l:'등록 제품명',t:'text'},{k:'holder',l:'현지 등록권자',t:'text'},{k:'holder_url',l:'등록권자 주소',t:'url'},
@@ -452,7 +459,7 @@ var FORMS={
   {k:'glaucoma',l:'녹내장',t:'text'},{k:'cataract',l:'백내장',t:'text'},{k:'dry_eye',l:'안구건조증',t:'text'},
   {k:'skincare_pc',l:'1인당 스킨케어 (USD)',t:'num'},{k:'personalcare_pc',l:'1인당 퍼스널케어 (USD)',t:'num'},
   {k:'skincare_usd',l:'스킨케어 매출 (USD)',t:'num'},{k:'personalcare_usd',l:'퍼스널케어 매출 (USD)',t:'num'},
-  {k:'currency',l:'현지 통화',t:'text'},{k:'verified',l:'데이터 상태',t:'select',o:function(){return['확인됨','확인필요'];}},
+  {k:'currency',l:'현지 통화 (부르는 이름)',t:'text'},{k:'currency_code',l:'통화 코드 (환율 자동 계산용, 예: THB)',t:'text'},{k:'verified',l:'데이터 상태',t:'select',o:function(){return['확인됨','확인필요'];}},
   {k:'note',l:'비고',t:'area',wide:1},{k:'channel',l:'가격 조사 채널',t:'area',wide:1},
   {k:'skincare_src',l:'스킨케어 출처 주소',t:'url'},{k:'personalcare_src',l:'퍼스널케어 출처 주소',t:'url'}]},
  sources:{label:'공통 출처',fields:[{k:'item',l:'지표',t:'text',req:1},{k:'source',l:'출처',t:'area',wide:1},{k:'source_url',l:'출처 주소',t:'url'}]},
@@ -463,7 +470,82 @@ var FORMS={
   {k:'hint',l:'작성 도움말',t:'text',wide:1,roEdit:1}]}
 };
 
-var modalState=null;
+var FX={rates:null,date:'',ok:false};
+var FXKEY='microt.fx.v1';
+function fxApply(rates,date){
+ if(!rates)return false;
+ var up={};Object.keys(rates).forEach(function(k){var n=+rates[k];if(n>0)up[k.toUpperCase()]=n;});
+ if(!up.USD)return false;
+ FX={rates:up,date:date||'',ok:true};
+ try{localStorage.setItem(FXKEY,JSON.stringify({rates:up,date:date||'',at:Date.now()}));}catch(e){}
+ return true;
+}
+async function loadFX(){
+ try{
+  var raw=JSON.parse(localStorage.getItem(FXKEY)||'null');
+  if(raw&&raw.rates&&Date.now()-(raw.at||0)<6*3600*1000){FX={rates:raw.rates,date:raw.date||'',ok:true};return;}
+ }catch(e){}
+ try{
+  var r=await fetch('https://open.er-api.com/v6/latest/KRW',{cache:'no-store'});
+  var j=await r.json();
+  if(j&&j.result==='success'&&fxApply(j.rates,(j.time_last_update_utc||'').slice(5,16)))return;
+ }catch(e){}
+ try{
+  var r2=await fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/krw.json');
+  var j2=await r2.json();
+  if(j2&&j2.krw&&fxApply(j2.krw,j2.date))return;
+ }catch(e){}
+ try{
+  var raw2=JSON.parse(localStorage.getItem(FXKEY)||'null');
+  if(raw2&&raw2.rates)FX={rates:raw2.rates,date:raw2.date||'',ok:true};
+ }catch(e){}
+}
+function ccOf(country){
+ var c=C.filter(function(x){return x['국가']===country;})[0];
+ return (c&&c['통화코드'])?String(c['통화코드']).toUpperCase():'';
+}
+function krwOf(p){
+ var cc=ccOf(p['국가']),lp=p['현지가'];
+ if(lp!=null&&cc&&FX.ok&&FX.rates[cc])return {v:lp/FX.rates[cc],live:true,cc:cc};
+ return {v:p['한화'],live:false,cc:cc};
+}
+var modalState=null, imgClear=false;
+function photoSrc(k){
+ if(!k)return '';
+ if(String(k).indexOf('sb:')===0)return SUPABASE_URL+'/storage/v1/object/public/photos/'+String(k).slice(3);
+ return PHOTOS[k]||'';
+}
+function shrink(file){
+ return new Promise(function(res){
+  if(!/^image\//.test(file.type||''))return res(null);
+  var url=URL.createObjectURL(file),im=new Image();
+  im.onload=function(){
+   try{
+    var mx=900,sc=Math.min(1,mx/Math.max(im.width,im.height));
+    var cv=document.createElement('canvas');
+    cv.width=Math.max(1,Math.round(im.width*sc));cv.height=Math.max(1,Math.round(im.height*sc));
+    cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
+    cv.toBlob(function(b){URL.revokeObjectURL(url);res(b);},'image/jpeg',0.85);
+   }catch(e){URL.revokeObjectURL(url);res(null);}
+  };
+  im.onerror=function(){URL.revokeObjectURL(url);res(null);};
+  im.src=url;
+ });
+}
+async function uploadPhoto(file){
+ var blob=await shrink(file),type='image/jpeg',ext='jpg';
+ if(!blob){
+  blob=file;type=file.type||'';
+  ext=String(file.name||'').split('.').pop().toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+  if(['image/jpeg','image/png','image/webp','image/gif'].indexOf(type)<0)
+   throw new Error('이 사진 형식은 올릴 수 없습니다. JPG, PNG, WEBP, GIF 로 바꿔서 올려 주세요.');
+ }
+ if(blob.size>5*1024*1024)throw new Error('사진이 너무 큽니다 (5MB 넘음). 조금 줄여서 올려 주세요.');
+ var path=Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
+ var up=await sb.storage.from('photos').upload(path,blob,{contentType:type,cacheControl:'31536000'});
+ if(up.error)throw up.error;
+ return path;
+}
 function pkOf(t,row){
  if(t==='countries')return {name:row.name};
  if(t==='texts')return {key:row.key};
@@ -474,10 +556,25 @@ function openEditor(table,row,preset){
  modalState={table:table,row:row||null};
  by('m-title').textContent=(row?spec.label+' 수정':spec.label+' 추가');
  var body=by('m-body');body.replaceChildren();
+ imgClear=false;
  spec.fields.forEach(function(f){
   var w=el('div','fld'+(f.wide?' wide':''));
   var lab=el('label',null,f.l+(f.req?' *':''));lab.htmlFor='mf-'+f.k;w.appendChild(lab);
   var inp;
+  if(f.t==='img'){
+   var box=el('div','imgfld'),cur=row?photoSrc(row[f.k]):'';
+   var pv=el('img','imgprev');pv.alt='';pv.hidden=!cur;if(cur)pv.src=cur;
+   var non=el('span','imgnone','올린 사진 없음');non.hidden=!!cur;
+   var fi2=el('input');fi2.type='file';fi2.id='mf-'+f.k;
+   fi2.accept='image/jpeg,image/png,image/webp,image/gif';
+   var del=el('button','mini','사진 지우기');del.type='button';del.hidden=!cur;
+   fi2.onchange=function(){var fl=this.files&&this.files[0];if(!fl)return;
+    pv.src=URL.createObjectURL(fl);pv.hidden=false;non.hidden=true;del.hidden=false;imgClear=false;};
+   del.onclick=function(){imgClear=true;fi2.value='';pv.hidden=true;pv.removeAttribute('src');
+    non.hidden=false;this.hidden=true;};
+   box.appendChild(pv);box.appendChild(non);box.appendChild(fi2);box.appendChild(del);
+   w.appendChild(box);body.appendChild(w);return;
+  }
   if(f.t==='area'){inp=el('textarea');}
   else if(f.t==='select'){inp=el('select');var vals=f.o();
    if(!f.req)inp.appendChild(new Option('—',''));
@@ -506,6 +603,7 @@ function closeEditor(){by('modal').hidden=true;modalState=null;}
 function collect(){
  var spec=FORMS[modalState.table],data={},bad=null;
  spec.fields.forEach(function(f){
+  if(f.t==='img')return;
   var e=by('mf-'+f.k);if(!e)return;
   var v;
   if(f.t==='bool')v=e.checked;
@@ -523,6 +621,15 @@ async function saveEditor(){
  if(got.err){by('m-msg').textContent=got.err;by('m-msg').className='msg bad';return;}
  var who=(session&&session.user&&session.user.email)||null;
  got.data.updated_by=who;
+ var pf=by('mf-photo_key');
+ if(pf&&pf.files&&pf.files[0]){
+  by('m-msg').textContent='사진 올리는 중…';by('m-msg').className='msg';
+  try{ got.data.photo_key='sb:'+await uploadPhoto(pf.files[0]); }
+  catch(e){ by('m-msg').textContent='사진 올리기 실패 — '+((e&&e.message)||e);
+   by('m-msg').className='msg bad'; return; }
+ }else if(imgClear&&FORMS[modalState.table].fields.some(function(f){return f.t==='img';})){
+  got.data.photo_key=null;
+ }
  by('m-msg').textContent='저장 중…';by('m-msg').className='msg';
  var t=modalState.table,row=modalState.row,res;
  if(row){
@@ -559,7 +666,7 @@ function cur(){return C.filter(function(c){return c['국가']===state.country;})
 function factsFor(ks){return FA.filter(function(f){return f['국가']===state.country&&ks.indexOf(f['구분'])>=0;});}
 var FIXED=['유병률','수술 현황','기기 등록','수가','공공조달'];
 function factsRest(){return FA.filter(function(f){return f['국가']===state.country&&FIXED.indexOf(f['구분'])<0;});}
-function prodFor(){return P.filter(function(p){return p['국가']===state.country;}).sort(function(a,b){return (b['한화']||0)-(a['한화']||0);});}
+function prodFor(){return P.filter(function(p){return p['국가']===state.country;}).sort(function(a,b){return (krwOf(b).v||0)-(krwOf(a).v||0);});}
 function regFor(){return R.filter(function(r){return r['국가']===state.country;});}
 function surFor(){return S.filter(function(s){return s['국가']===state.country;});}
 
@@ -850,16 +957,22 @@ function drawShare(rows){
 function drawProducts(rows){
  var box=by('p-prod');box.replaceChildren();
  if(!rows.length){box.appendChild(el('p','empty','수집된 제품이 없습니다.'));return;}
+ if(FX.ok&&rows.some(function(p){return krwOf(p).live;}))
+  box.appendChild(el('p','fxnote','한화 가격은 '+(FX.date||'최근')+' 환율로 자동 환산한 값입니다. 현지가를 고치면 바로 반영됩니다.'));
+ else if(rows.some(function(p){return p['현지가']!=null;}))
+  box.appendChild(el('p','fxnote','환율을 불러오지 못해 저장된 한화 가격을 보여줍니다.'));
  var grid=el('div','pgrid');
  rows.forEach(function(p){var card=el('div','pcard');
-  var photo=p['사진']&&PHOTOS[p['사진']];
+  var photo=photoSrc(p['사진']);
   if(photo){var im=document.createElement('img');im.className='pimg';im.src=photo;im.alt='';im.loading='lazy';card.appendChild(im);}
   else card.appendChild(el('div','pimg noimg','사진 없음'));
   var b=el('div','pbody');
   b.appendChild(el('div','pname',p['제품명']));
   b.appendChild(el('div','pmaker',(p['제조사']||'제조사 미상')+(p['제조국']?' · '+p['제조국']:'')));
-  var pr=el('div','pprice');pr.appendChild(el('b',null,p['한화']==null?'—':fi(p['한화'])+'원'));
-  if(p['현지가']!=null)pr.appendChild(el('span','mut',' · '+fi(p['현지가'])+' '+(p['통화']||'')));
+  var kw=krwOf(p);
+  var pr=el('div','pprice');pr.appendChild(el('b',null,kw.v==null?'—':fi(Math.round(kw.v))+'원'));
+  if(p['현지가']!=null)pr.appendChild(el('span','mut',' · '+fi(p['현지가'])+' '+(p['통화']||kw.cc||'')));
+  if(kw.live){var ft2=el('span','fxtag','환율');ft2.title='오늘 환율로 자동 환산 ('+(FX.date||'')+')';pr.appendChild(ft2);}
   b.appendChild(pr);
   if(p['주요원재료'])b.appendChild(el('div','ping',p['주요원재료']));
   var tg=el('div','ptags');
@@ -954,12 +1067,12 @@ function drawScatter(){
 }
 function drawPrice(){
  var host=by('c-price');if(!host)return;
- var rows=P.filter(function(p){return p['한화']!=null;});
+ var rows=P.filter(function(p){return krwOf(p).v!=null;});
  if(!rows.length){host.replaceChildren(el('p','empty','가격 데이터가 없습니다.'));return;}
  var cs=uniq(rows.map(function(p){return p['국가'];}));
  var g=svgIn(host,cs.length*30+40),s=g.s,m={t:8,r:16,b:26,l:76};
  s.setAttribute('aria-label','국가별 눈꺼풀세정제 한화 환산 가격 분포');
- var mx=nice(Math.max.apply(null,rows.map(function(p){return +p['한화'];}))*1.05);
+ var mx=nice(Math.max.apply(null,rows.map(function(p){return +krwOf(p).v;}))*1.05);
  var x=lin(0,mx,m.l,g.w-m.r);
  ticks(mx,4).forEach(function(t){s.appendChild(sv('line',{x1:x(t),x2:x(t),y1:m.t,y2:g.h-m.b,stroke:'var(--grid)'}));txt(s,x(t),g.h-m.b+16,'tick',Math.round(t/1000)+'천원','middle');});
  var tip=tipFor(host);
@@ -968,9 +1081,9 @@ function drawPrice(){
   s.appendChild(sv('line',{x1:m.l,x2:g.w-m.r,y1:cy,y2:cy,class:'ref'}));
   rows.filter(function(p){return p['국가']===k;}).forEach(function(p){
    var on=p['터피네올']==='O';
-   var c=sv('circle',{cx:x(+p['한화']),cy:cy,r:5.5,fill:on?'var(--c0)':'var(--muted)',stroke:'var(--bg)'});
+   var c=sv('circle',{cx:x(+krwOf(p).v),cy:cy,r:5.5,fill:on?'var(--c0)':'var(--muted)',stroke:'var(--bg)'});
    c.addEventListener('pointerenter',function(){tip.show([{k:p['제품명'],v:''},{k:'국가',v:p['국가']},
-    {k:'제조사',v:(p['제조사']||'—')+(p['제조국']?' ('+p['제조국']+')':'')},{k:'한화',v:fi(p['한화'])+'원'}],x(+p['한화']),cy-6);});
+    {k:'제조사',v:(p['제조사']||'—')+(p['제조국']?' ('+p['제조국']+')':'')},{k:'한화',v:fi(Math.round(krwOf(p).v))+'원'}],x(+krwOf(p).v),cy-6);});
    c.addEventListener('pointerleave',tip.hide);s.appendChild(c);});});
 }
 
@@ -1070,6 +1183,7 @@ async function boot(){
  });
  var got=await sb.auth.getSession();
  session=got.data.session;
+ loadFX().then(function(){if(C.length)render();});
  try{ await reload(); }
  catch(e){ topMsg('불러오기 실패 — '+((e&&e.message)||e), true); }
  var t=null;
