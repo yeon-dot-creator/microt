@@ -167,6 +167,8 @@ body.editing .addbar{display:block}
 .imgfld input[type=file]{font:inherit;font-size:12.5px;color:var(--mut);max-width:100%}
 .fxtag{font-size:10px;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--mut);margin-left:6px;vertical-align:1px}
 .fxnote{font-size:12px;color:var(--mut);margin:0 0 10px}
+.axname{font-size:10.5px;fill:var(--mut)}
+.qlab{font-size:10px;fill:var(--mut);opacity:.6}
 </style>
 
 </head>
@@ -1044,11 +1046,11 @@ function drawScatter(){
  var host=by('c-scatter');if(!host)return;
  var rows=C.filter(function(c){return c['안과의사_백만명당']!=null&&c['퍼스널케어_1인당_USD']!=null&&c['데이터검증']==='확인됨';});
  if(!rows.length){host.replaceChildren(el('p','empty','표시할 국가가 없습니다.'));return;}
- var g=svgIn(host,320),s=g.s,m={t:18,r:18,b:42,l:56};
- s.setAttribute('aria-label','가로축 백만명당 안과의사, 세로축 1인당 퍼스널케어 매출, 원 크기 인구');
+ var g=svgIn(host,350),s=g.s,m={t:26,r:20,b:58,l:64};
+ s.setAttribute('aria-label','가로축 백만명당 안과의사, 세로축 1인당 퍼스널케어 지출, 원 크기 인구');
  var xm=nice(Math.max.apply(null,rows.map(function(d){return +d['안과의사_백만명당'];}))*1.1);
  var ym=nice(Math.max.apply(null,rows.map(function(d){return +d['퍼스널케어_1인당_USD'];}))*1.12);
- var x=lin(0,xm,m.l,g.w-m.r),y=lin(0,ym,g.h-m.b,m.t);
+ var x=lin(0,xm,m.l,g.w-m.r),y=lin(-ym*0.07,ym,g.h-m.b,m.t);
  var pm=Math.max.apply(null,rows.map(function(d){return +d['인구']||0;}));
  var rr=function(v){return 4+Math.sqrt((+v||0)/pm)*17;};
  ticks(xm,5).forEach(function(t){s.appendChild(sv('line',{x1:x(t),x2:x(t),y1:m.t,y2:g.h-m.b,stroke:'var(--grid)'}));txt(s,x(t),g.h-m.b+16,'tick',f1(t),'middle');});
@@ -1056,6 +1058,11 @@ function drawScatter(){
  var mx=med(rows.map(function(d){return +d['안과의사_백만명당'];})),my=med(rows.map(function(d){return +d['퍼스널케어_1인당_USD'];}));
  s.appendChild(sv('line',{x1:x(mx),x2:x(mx),y1:m.t,y2:g.h-m.b,class:'ref'}));
  s.appendChild(sv('line',{x1:m.l,x2:g.w-m.r,y1:y(my),y2:y(my),class:'ref'}));
+ var pad=6;
+ txt(s,g.w-m.r-pad,m.t+11,'qlab','안과 많음 · 지출 큼','end');
+ txt(s,m.l+pad,m.t+11,'qlab','안과 적음 · 지출 큼','start');
+ txt(s,g.w-m.r-pad,g.h-m.b-7,'qlab','안과 많음 · 지출 작음','end');
+ txt(s,m.l+pad,g.h-m.b-7,'qlab','안과 적음 · 지출 작음','start');
  var tip=tipFor(host);
  rows.forEach(function(d){var cx=x(+d['안과의사_백만명당']),cy=y(+d['퍼스널케어_1인당_USD']),r=rr(d['인구']);
   var c=sv('circle',{cx:cx,cy:cy,r:r,fill:'var(--c0)','fill-opacity':.42,stroke:'var(--bg)'});c.style.cursor='pointer';
@@ -1064,6 +1071,10 @@ function drawScatter(){
   c.addEventListener('pointerleave',tip.hide);
   c.addEventListener('click',function(){tip.hide();state.region='';goCountry(d['국가']);});
   s.appendChild(c);txt(s,cx,cy-r-5,'blab',d['국가'],'middle');});
+ // 축 이름
+ txt(s,(m.l+g.w-m.r)/2,g.h-10,'axname','안과 인프라 — 백만명당 안과의사 →','middle');
+ var yl=txt(s,0,0,'axname','구매력 — 1인당 퍼스널케어 지출 →','middle');
+ yl.setAttribute('transform','translate(15,'+((m.t+g.h-m.b)/2)+') rotate(-90)');
 }
 function drawPrice(){
  var host=by('c-price');if(!host)return;
