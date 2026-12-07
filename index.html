@@ -414,6 +414,7 @@ function norm(){
   현지등록권자:r.holder,등록권자URL:r.holder_url,등록번호:r.reg_id,일자:r.reg_date,레지스트리URL:r.registry_url};});
  S=RAW.surgery.map(function(r){return{_t:'surgery',_id:r.id,_r:r,국가:r.country,지표:r.metric,단위:r.unit,연도:+r.year,값:+r.value,출처:r.source,출처URL:r.source_url};});
  TXT={};RAW.texts.forEach(function(t){TXT[t.key]=t;});
+ if(RAW.texts.length)cacheSave();
  SRC=RAW.sources.map(function(r){return{_t:'sources',_id:r.id,_r:r,항목:r.item,출처:r.source,출처URL:r.source_url};});
  if(state.country&&!C.some(function(c){return c['국가']===state.country;}))state.country=null;
  if(state.region&&!C.some(function(c){return c['지역']===state.region;}))state.region='';
@@ -595,15 +596,36 @@ function mountAdd(id,table,preset,label){
  var b=addBtn(table,preset,label);if(b)host.appendChild(b);}
 
 function T(key,fb){var t=TXT[key];return (t&&t.value!=null&&t.value!=='')?t.value:(fb||'');}
+var CACHE_KEY='microt.cache.v1', CNUM=null;
+function cacheSave(){
+ try{
+  var regC={};R.forEach(function(r){regC[r['국가']]=1;});
+  localStorage.setItem(CACHE_KEY,JSON.stringify({texts:RAW.texts,nums:{
+   c:C.length,f:FA.length,s:FA.filter(function(f){return f['출처URL'];}).length,
+   p:P.length,r:R.length,rc:Object.keys(regC).length}}));
+ }catch(e){}
+}
+function cacheLoad(){
+ try{
+  var j=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');
+  if(!j||!j.texts||!j.texts.length)return;
+  CNUM=j.nums||null;
+  TXT={};j.texts.forEach(function(t){if(t&&t.key)TXT[t.key]=t;});
+  paintTexts();
+ }catch(e){}
+}
 function fillTokens(v){
  var regC={};R.forEach(function(r){regC[r['국가']]=1;});
+ var n=C.length?{c:C.length,f:FA.length,s:FA.filter(function(f){return f['출처URL'];}).length,
+   p:P.length,r:R.length,rc:Object.keys(regC).length}:CNUM;
+ if(!n)return String(v).replace(/\{[^}]*\}/g,'');
  return String(v)
-  .replace(/\{국가수\}/g,C.length)
-  .replace(/\{항목수\}/g,FA.length)
-  .replace(/\{출처수\}/g,FA.filter(function(f){return f['출처URL'];}).length)
-  .replace(/\{제품수\}/g,P.length)
-  .replace(/\{등록수\}/g,R.length)
-  .replace(/\{기기등록국가수\}/g,Object.keys(regC).length);
+  .replace(/\{국가수\}/g,n.c)
+  .replace(/\{항목수\}/g,n.f)
+  .replace(/\{출처수\}/g,n.s)
+  .replace(/\{제품수\}/g,n.p)
+  .replace(/\{등록수\}/g,n.r)
+  .replace(/\{기기등록국가수\}/g,n.rc);
 }
 function paintTexts(){
  document.querySelectorAll('[data-tk]').forEach(function(node){
@@ -1027,6 +1049,7 @@ async function boot(){
   topMsg('이 파일 맨 위 SUPABASE_URL 과 SUPABASE_ANON_KEY 를 아직 넣지 않았습니다.',true);return;}
  if(!window.supabase||!window.supabase.createClient){
   topMsg('수파베이스 라이브러리를 불러오지 못했습니다. 인터넷 연결이나 사내 방화벽에서 cdn.jsdelivr.net 이 막혀 있는지 확인해 주세요.',true);return;}
+ cacheLoad();
  sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
  by('signin-open').addEventListener('click',function(){by('signin').hidden=false;by('g-pass').focus();});
  by('g-close').addEventListener('click',function(){by('signin').hidden=true;gmsg('');});
