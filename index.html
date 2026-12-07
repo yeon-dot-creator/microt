@@ -208,16 +208,16 @@ h4{font-size:14px;font-weight:600;margin:0 0 6px}
   <div class="topright">
    <label class="chk" id="edit-wrap" hidden><input type="checkbox" id="editmode"> 편집 모드</label>
    <span class="who" id="who"></span>
-   <button class="mini" type="button" id="signin-open">편집하려면 로그인</button>
-   <button class="mini" type="button" id="signout" hidden>로그아웃</button>
+   <button class="mini" type="button" id="signin-open">편집하기</button>
+   <button class="mini" type="button" id="signout" hidden>편집 끝내기</button>
   </div>
  </div>
 
  <div class="signin" id="signin" hidden>
-  <p class="sub">편집 권한이 있는 사람만 고칠 수 있습니다. 비밀번호는 없고, 적어주신 주소로 로그인 링크가 갑니다.</p>
+  <p class="sub">편집 비밀번호를 입력하면 내용을 고칠 수 있습니다.</p>
   <div class="gate-form">
-   <input id="g-email" type="email" placeholder="이메일 주소" autocomplete="email">
-   <button class="btn" type="button" id="g-send">로그인 링크 받기</button>
+   <input id="g-pass" type="password" placeholder="편집 비밀번호" autocomplete="current-password">
+   <button class="btn" type="button" id="g-send">확인</button>
    <button class="btn ghost" type="button" id="g-close">닫기</button>
   </div>
   <p class="msg" id="gate-msg" hidden></p>
@@ -335,6 +335,9 @@ const PHOTOS = {"d3fdd3a4c7784429216c748fa2c9931b": "data:image/jpeg;base64,/9j/
 /* ============ 설정 ============ */
 const SUPABASE_URL = 'https://aidycduzojznncxklunq.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_fqclVlsqN3lnASUAk_oqbA_XxKcdjBH';
+/* 편집용 공용 계정. 수파베이스 Authentication → Users 에 이 주소로 사용자를 만들고
+   비밀번호를 정하세요. 사이트에서는 비밀번호만 입력합니다. */
+const EDITOR_EMAIL = 'edit@microt.app';
 /* ============================== */
 
 (function(){
@@ -867,7 +870,7 @@ function authUI(){
  document.querySelectorAll('#edit-wrap').forEach(function(e){e.hidden=!on;});
  document.querySelectorAll('#signout').forEach(function(e){e.hidden=!on;});
  document.querySelectorAll('#signin-open').forEach(function(e){e.hidden=on;});
- by('who').textContent=on?((session.user&&session.user.email)||''):'';
+ by('who').textContent=on?'편집 중':'';
  if(!on&&editMode){editMode=false;by('editmode').checked=false;document.body.classList.remove('editing');}
 }
 function withTimeout(promise, ms, label){
@@ -907,12 +910,19 @@ async function reload(){
  topMsg('');
 }
 async function signIn(){
- var email=String(by('g-email').value||'').trim();
- if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){gmsg('이메일 주소를 확인해 주세요.',true);return;}
- gmsg('로그인 링크를 보내는 중…');
- var r=await sb.auth.signInWithOtp({email:email,options:{emailRedirectTo:window.location.href.split('#')[0]}});
- if(r.error){gmsg('보내지 못했습니다 — '+r.error.message,true);return;}
- gmsg('메일함을 확인해 주세요. '+email+' 로 로그인 링크를 보냈습니다. 링크를 누르면 이 페이지로 돌아옵니다.');
+ var pw=String(by('g-pass').value||'');
+ if(!pw){gmsg('비밀번호를 입력해 주세요.',true);return;}
+ gmsg('확인 중…');
+ var r=await sb.auth.signInWithPassword({email:EDITOR_EMAIL,password:pw});
+ if(r.error){
+  var m=String(r.error.message||'');
+  if(/invalid login credentials/i.test(m))m='비밀번호가 맞지 않습니다.';
+  else if(/email not confirmed/i.test(m))m='편집 계정이 아직 확인되지 않았습니다. 수파베이스 Users 에서 그 계정을 Confirm 해주세요.';
+  else if(/rate/i.test(m))m='잠시 뒤에 다시 시도해 주세요.';
+  gmsg(m,true);return;
+ }
+ by('g-pass').value='';
+ gmsg('');
 }
 async function signOut(){await sb.auth.signOut();location.reload();}
 
@@ -922,10 +932,10 @@ async function boot(){
  if(!window.supabase||!window.supabase.createClient){
   topMsg('수파베이스 라이브러리를 불러오지 못했습니다. 인터넷 연결이나 사내 방화벽에서 cdn.jsdelivr.net 이 막혀 있는지 확인해 주세요.',true);return;}
  sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
- by('signin-open').addEventListener('click',function(){by('signin').hidden=false;by('g-email').focus();});
+ by('signin-open').addEventListener('click',function(){by('signin').hidden=false;by('g-pass').focus();});
  by('g-close').addEventListener('click',function(){by('signin').hidden=true;gmsg('');});
  by('g-send').addEventListener('click',signIn);
- by('g-email').addEventListener('keydown',function(e){if(e.key==='Enter')signIn();});
+ by('g-pass').addEventListener('keydown',function(e){if(e.key==='Enter')signIn();});
  by('signout').addEventListener('click',signOut);
  by('editmode').addEventListener('change',function(){editMode=this.checked;document.body.classList.toggle('editing',editMode);render();});
  by('m-save').addEventListener('click',saveEditor);
