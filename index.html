@@ -496,8 +496,8 @@ var FORMS={
   {k:'price_local',l:'현지가',t:'num'},{k:'currency',l:'현지 통화 (부르는 이름)',t:'text'},
   {k:'currency_code',l:'통화 코드 — 비우면 국가 기본값 (예: USD)',t:'text'},{k:'price_krw',l:'한화(원) — 비워 두면 환율로 자동 계산',t:'num'},
   {k:'terpineol',l:'터피네올 함유',t:'bool'},{k:'tea_tree',l:'티트리 함유',t:'bool'},
-  {k:'key_ingredient',l:'그 밖의 주요 성분 — 직접 입력 (쉼표로 구분)',t:'text',wide:1},
-  {k:'ingredients',l:'주요 원재료',t:'area',wide:1},{k:'note',l:'비고',t:'area',wide:1},
+  {k:'key_ingredient',l:'주요 성분 — 카드에 태그로 표시 (쉼표나 / 로 구분)',t:'text',wide:1},
+  {k:'ingredients',l:'전성분 · 상세 — 가져오기로 채워지는 긴 목록',t:'area',wide:1},{k:'note',l:'비고',t:'area',wide:1},
   {k:'listing',l:'판매처 이름',t:'text'},{k:'listing_url',l:'판매처 주소',t:'url'},
   {k:'photo_key',l:'사진',t:'img',wide:1}]},
  registry:{label:'기기 등록',fields:[
@@ -1204,7 +1204,8 @@ function drawProducts(rows){
    pr.appendChild(ft2);
   }
   b.appendChild(pr);
-  if(p['주요원재료'])b.appendChild(el('div','ping',p['주요원재료']));
+  var ing=p['주요원재료'],ki=p['주요성분'];
+  if(ing&&String(ing).trim()!==String(ki||'').trim())b.appendChild(el('div','ping',ing));
   var tg=el('div','ptags');
   if(p['터피네올']==='O')tg.appendChild(el('span','tag tag-on','터피네올'));
   if(p['티트리']==='O')tg.appendChild(el('span','tag','티트리'));
