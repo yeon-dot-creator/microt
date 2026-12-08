@@ -484,7 +484,7 @@ function norm(){
   조사채널:r.channel,현지통화:r.currency,통화코드:r.currency_code,데이터검증:r.verified,비고:r.note,
   스킨케어_출처URL:r.skincare_src,퍼스널케어_출처URL:r.personalcare_src,인구_출처URL:r.population_src};});
  FA=RAW.facts.map(function(r){return{_t:'facts',_id:r.id,_r:r,국가:r.country,구분:r.kind,항목:r.item,값:r.value,비고:r.note,출처:r.source,출처URL:r.source_url};});
- P=RAW.products.map(function(r){return{_t:'products',_id:r.id,_r:r,국가:r.country,제품명:r.product,브랜드:r.maker,브랜드국가:r.maker_origin,진출방식:r.entry_mode,유통사:r.distributor,
+ P=RAW.products.map(function(r){return{_t:'products',_id:r.id,_r:r,국가:r.country,제품명:r.product,브랜드:r.maker,브랜드국가:r.maker_origin,진출방식:r.entry_mode,상대회사:r.partner,
   주요원재료:r.ingredients,용량:r.volume,현지가:r.price_local,통화:r.currency,한화:r.price_krw,
   통화코드:r.currency_code,터피네올:r.terpineol?'O':'',티트리:r.tea_tree?'O':'',주요성분:r.key_ingredient,판매처:r.listing,판매처URL:r.listing_url,비고:r.note,사진:r.photo_key};});
  R=RAW.registry.map(function(r){return{_t:'registry',_id:r.id,_r:r,국가:r.country,기기:r.device,등록제품명:r.product_name,
@@ -502,6 +502,24 @@ var KINDS=['유병률','수술 현황','기기 등록','수가','공공조달','
 function countryOpts(){return C.map(function(c){return c['국가'];});}
 var ENTRY=['확인 안 됨','자국 브랜드','해외 브랜드 직진출','해외 브랜드 + 현지 유통사','현지 브랜드 + 해외 OEM'];
 function entryOpts(){return ENTRY;}
+// 진출 방식에 따라 같은 칸이 다른 것을 가리킨다
+var PARTNER={
+ '확인 안 됨':{l:'관련 회사 — 알 때만',p:''},
+ '자국 브랜드':null,
+ '해외 브랜드 직진출':{l:'현지 법인 · 지사 — 있을 때만',p:'현지법인'},
+ '해외 브랜드 + 현지 유통사':{l:'현지 유통사',p:'유통'},
+ '현지 브랜드 + 해외 OEM':{l:'해외 제조사',p:'제조'}
+};
+function partnerUI(){
+ var sel=by('mf-entry_mode'),inp=by('mf-partner');
+ if(!sel||!inp)return;
+ var cfg=Object.prototype.hasOwnProperty.call(PARTNER,sel.value)?PARTNER[sel.value]:PARTNER['확인 안 됨'];
+ var fld=inp.closest('.fld');
+ if(!cfg){ if(fld)fld.hidden=true; inp.value=''; return; }
+ if(fld)fld.hidden=false;
+ var lab=fld&&fld.querySelector('label');
+ if(lab)lab.textContent=cfg.l;
+}
 // '터키'처럼 조사 때 쓴 이름과 국가 이름이 다른 경우를 맞춰 준다
 function sameCountry(a,b){
  if(!a||!b)return false;
@@ -522,7 +540,7 @@ var FORMS={
   {k:'country',l:'국가',t:'select',o:countryOpts,req:1},{k:'product',l:'제품명',t:'text',req:1},
   {k:'maker',l:'브랜드 — 상자에 적힌 이름',t:'text'},{k:'maker_origin',l:'브랜드 국가',t:'text'},
   {k:'entry_mode',l:'진출 방식',t:'select',o:entryOpts,noEmpty:1},
-  {k:'distributor',l:'현지 유통사 — 알 때만',t:'text'},
+  {k:'partner',l:'관련 회사 — 알 때만',t:'text'},
   {k:'volume',l:'용량 · 수량',t:'text'},
   {k:'price_local',l:'현지가',t:'num'},{k:'currency',l:'현지 통화 (부르는 이름)',t:'text'},
   {k:'currency_code',l:'통화 코드 — 비우면 국가 기본값 (예: USD)',t:'text'},{k:'price_krw',l:'한화(원) — 비워 두면 환율로 자동 계산',t:'num'},
@@ -823,6 +841,10 @@ function openEditor(table,row,preset){
  var h=by('m-hint');
  if(h){var hv=(table==='texts'&&row&&row.hint)?row.hint:'';h.textContent=hv;h.hidden=!hv;}
  by('modal').hidden=false;
+ if(table==='products'){
+  var es=by('mf-entry_mode');
+  if(es){es.addEventListener('change',partnerUI);partnerUI();}
+ }
  modalState.snap=formSnapshot();
 }
 function formSnapshot(){
@@ -1288,9 +1310,12 @@ function drawProducts(rows){
   var b=el('div','pbody');
   b.appendChild(el('div','pname',p['제품명']));
   b.appendChild(el('div','pmaker',(p['브랜드']||'브랜드 미상')+(p['브랜드국가']?' · '+p['브랜드국가']:'')));
-  var em=p['진출방식'],dist=p['유통사'];
-  if((em&&em!=='확인 안 됨')||dist)
-   b.appendChild(el('div','pentry',[em&&em!=='확인 안 됨'?em:'',dist?'유통 '+dist:''].filter(Boolean).join(' · ')));
+  var em=p['진출방식'],pa=p['상대회사'],cfg=PARTNER[em];
+  if((em&&em!=='확인 안 됨')||pa){
+   var pre=(cfg&&cfg.p)?cfg.p+' ':'';
+   b.appendChild(el('div','pentry',
+    [em&&em!=='확인 안 됨'?em:'',pa?pre+pa:''].filter(Boolean).join(' · ')));
+  }
   if(p['용량'])b.appendChild(el('div','pvol',p['용량']));
   var kw=krwOf(p);
   var pr=el('div','pprice');pr.appendChild(el('b',null,kw.v==null?'—':fi(Math.round(kw.v))+'원'));
