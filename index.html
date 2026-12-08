@@ -434,6 +434,17 @@ function f1(v){return v==null||v===''?'—':(Math.round(Number(v)*10)/10).toLoca
 function usd(v){return v==null||v===''?'—':'$'+(Math.round(Number(v)*100)/100).toLocaleString('ko-KR',{maximumFractionDigits:2});}
 function uniq(a){return a.filter(function(x,i){return a.indexOf(x)===i;});}
 function med(a){var b=a.slice().sort(function(x,y){return x-y;});var h=Math.floor(b.length/2);return b.length%2?b[h]:(b[h-1]+b[h])/2;}
+// 붙여넣은 글 안에서 주소만 집어낸다 (제품명·줄바꿈이 섞여 와도 됨)
+function pickUrl(t){
+ if(!t)return '';
+ var m=String(t).match(/https?:\/\/[^\s"'<>]+/);
+ if(!m)return String(t).trim();
+ var u=m[0].replace(/[),.;]+$/,'');
+ // 쇼피는 제품명이 들어간 주소라 이름이 잘리면 404가 난다. 숫자 주소로 바꿔 둔다
+ var sp=u.match(/^(https?:\/\/shopee\.[a-z.]+)\/.*-i\.(\d+)\.(\d+)/);
+ if(sp)return sp[1]+'/product/'+sp[2]+'/'+sp[3];
+ return u;
+}
 function safe(u){return (typeof u==='string'&&/^https?:\/\//.test(u))?u:null;}
 function link(u,label){var s=safe(u);if(!s)return el('span',null,label);var a=el('a','lnk',label);a.href=s;a.target='_blank';a.rel='noopener noreferrer';return a;}
 function nice(mx){if(!(mx>0))return 1;var p=Math.pow(10,Math.floor(Math.log10(mx)));var n=mx/p;var m=n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10;return m*p;}
@@ -655,7 +666,8 @@ function applyImport(d,url){
  return filled;
 }
 async function runImport(){
- var url=(by('imp-url').value||'').trim();
+ var url=pickUrl((by('imp-url').value||'').trim());
+ if(url)by('imp-url').value=url;
  if(!url){impSay('주소를 넣어 주세요.','bad');return;}
  impSay('가져오는 중…');
  by('imp-go').disabled=true;
@@ -784,7 +796,21 @@ function openEditor(table,row,preset){
    var dl=el('datalist');dl.id='dl-'+f.k;
    f.o().forEach(function(v){if(v!=null&&v!=='')dl.appendChild(new Option(v,v));});
    inp.setAttribute('list',dl.id);w.appendChild(dl);}
-  else {inp=el('input');inp.type=f.t==='num'?'number':(f.t==='url'?'url':'text');if(f.t==='num')inp.step='any';}
+  else {
+   inp=el('input');inp.type=f.t==='num'?'number':'text';
+   if(f.t==='num')inp.step='any';
+   if(f.t==='url'){
+    inp.placeholder='주소를 붙여넣으세요';
+    inp.addEventListener('paste',function(e){
+     var t=(e.clipboardData||window.clipboardData).getData('text');
+     if(t&&/https?:\/\//.test(t)){e.preventDefault();this.value=pickUrl(t);}
+    });
+    inp.addEventListener('blur',function(){
+     var v=(this.value||'').trim();
+     if(v&&/https?:\/\//.test(v))this.value=pickUrl(v);
+    });
+   }
+  }
   inp.id='mf-'+f.k;
   if(f.ro||(f.roEdit&&row))inp.disabled=true;
   var v=row?row[f.k]:(preset&&preset[f.k]);
@@ -1498,6 +1524,10 @@ async function boot(){
  by('imp-go').onclick=runImport;
  by('imp-go2').onclick=runPaste;
  by('imp-url').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();runImport();}});
+ by('imp-url').addEventListener('paste',function(e){
+  var t=(e.clipboardData||window.clipboardData).getData('text');
+  if(t&&/https?:\/\//.test(t)){e.preventDefault();this.value=pickUrl(t);}
+ });
  by('compare').addEventListener('toggle',function(){if(this.open&&C.length)drawCompare();});
  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!by('modal').hidden)closeEditor();});
 
