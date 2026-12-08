@@ -473,7 +473,7 @@ function norm(){
   조사채널:r.channel,현지통화:r.currency,통화코드:r.currency_code,데이터검증:r.verified,비고:r.note,
   스킨케어_출처URL:r.skincare_src,퍼스널케어_출처URL:r.personalcare_src,인구_출처URL:r.population_src};});
  FA=RAW.facts.map(function(r){return{_t:'facts',_id:r.id,_r:r,국가:r.country,구분:r.kind,항목:r.item,값:r.value,비고:r.note,출처:r.source,출처URL:r.source_url};});
- P=RAW.products.map(function(r){return{_t:'products',_id:r.id,_r:r,국가:r.country,제품명:r.product,판매사:r.maker,판매사국가:r.maker_origin,제조사:r.oem,제조국:r.oem_origin,
+ P=RAW.products.map(function(r){return{_t:'products',_id:r.id,_r:r,국가:r.country,제품명:r.product,판매사:r.maker,판매사국가:r.maker_origin,
   주요원재료:r.ingredients,용량:r.volume,현지가:r.price_local,통화:r.currency,한화:r.price_krw,
   통화코드:r.currency_code,터피네올:r.terpineol?'O':'',티트리:r.tea_tree?'O':'',주요성분:r.key_ingredient,판매처:r.listing,판매처URL:r.listing_url,비고:r.note,사진:r.photo_key};});
  R=RAW.registry.map(function(r){return{_t:'registry',_id:r.id,_r:r,국가:r.country,기기:r.device,등록제품명:r.product_name,
@@ -502,7 +502,6 @@ var FORMS={
  products:{label:'제품',fields:[
   {k:'country',l:'국가',t:'select',o:countryOpts,req:1},{k:'product',l:'제품명',t:'text',req:1},
   {k:'maker',l:'판매사 (브랜드)',t:'text'},{k:'maker_origin',l:'판매사 국가',t:'text'},
-  {k:'oem',l:'제조사 — 판매사와 다를 때만',t:'text'},{k:'oem_origin',l:'제조국',t:'text'},
   {k:'volume',l:'용량 · 수량',t:'text'},
   {k:'price_local',l:'현지가',t:'num'},{k:'currency',l:'현지 통화 (부르는 이름)',t:'text'},
   {k:'currency_code',l:'통화 코드 — 비우면 국가 기본값 (예: USD)',t:'text'},{k:'price_krw',l:'한화(원) — 비워 두면 환율로 자동 계산',t:'num'},
@@ -1250,8 +1249,6 @@ function drawProducts(rows){
   var b=el('div','pbody');
   b.appendChild(el('div','pname',p['제품명']));
   b.appendChild(el('div','pmaker',(p['판매사']||'판매사 미상')+(p['판매사국가']?' · '+p['판매사국가']:'')));
-  if(p['제조사']||p['제조국'])
-   b.appendChild(el('div','poem','제조 '+(p['제조사']||'')+(p['제조사']&&p['제조국']?' · ':'')+(p['제조국']||'')));
   if(p['용량'])b.appendChild(el('div','pvol',p['용량']));
   var kw=krwOf(p);
   var pr=el('div','pprice');pr.appendChild(el('b',null,kw.v==null?'—':fi(Math.round(kw.v))+'원'));
