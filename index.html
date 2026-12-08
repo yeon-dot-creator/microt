@@ -763,8 +763,34 @@ function openEditor(table,row,preset){
  var h=by('m-hint');
  if(h){var hv=(table==='texts'&&row&&row.hint)?row.hint:'';h.textContent=hv;h.hidden=!hv;}
  by('modal').hidden=false;
+ modalState.snap=formSnapshot();
 }
-function closeEditor(){by('modal').hidden=true;modalState=null;}
+function formSnapshot(){
+ var v=[];
+ document.querySelectorAll('#m-body [id^=mf-]').forEach(function(e){
+  v.push(e.type==='checkbox'?(e.checked?'1':'0'):(e.type==='file'?'':(e.value||'')));
+ });
+ return v.join('\u0001');
+}
+function isDirty(){
+ if(!modalState)return false;
+ if(impPhoto||imgClear)return true;
+ var pf=by('mf-photo_key');
+ if(pf&&pf.files&&pf.files.length)return true;
+ return formSnapshot()!==(modalState.snap||'');
+}
+function closeEditor(force){
+ if(!force&&isDirty()){
+  var m=by('m-msg');
+  m.textContent='입력한 내용이 있습니다. 저장하거나 취소를 눌러 주세요.';
+  m.className='msg bad';
+  return false;
+ }
+ var pv=document.querySelector('.imgprev');
+ if(pv&&pv.dataset.ou){try{URL.revokeObjectURL(pv.dataset.ou);}catch(e){}}
+ by('modal').hidden=true;modalState=null;impPhoto=null;imgClear=false;
+ return true;
+}
 
 function collect(){
  var spec=FORMS[modalState.table],data={},bad=null;
@@ -806,7 +832,7 @@ async function saveEditor(){
   res=await sb.from(t).insert(got.data);
  }
  if(res.error){by('m-msg').textContent='저장하지 못했습니다 — '+res.error.message;by('m-msg').className='msg bad';return;}
- closeEditor();await reload();
+ closeEditor(true);await reload();
 }
 async function deleteEditor(){
  if(!modalState||!modalState.row)return;
@@ -824,9 +850,9 @@ async function deleteEditor(){
  var key=pkOf(t,row);
  var res=await sb.from(t).delete().match(key);
  if(res.error){by('m-msg').textContent='삭제하지 못했습니다 — '+res.error.message;by('m-msg').className='msg bad';return;}
- closeEditor();await reload();
+ closeEditor(true);await reload();
 }
-window.__sbEditor={open:openEditor,close:closeEditor,save:saveEditor,del:deleteEditor};
+window.__sbEditor={open:openEditor,close:function(){return closeEditor(true);},save:saveEditor,del:deleteEditor};
 
 /* ---------- 조회 helper ---------- */
 function cur(){return C.filter(function(c){return c['국가']===state.country;})[0]||C[0];}
@@ -1354,13 +1380,23 @@ async function boot(){
  by('editmode').addEventListener('change',function(){editMode=this.checked;document.body.classList.toggle('editing',editMode);render();});
  by('m-save').addEventListener('click',saveEditor);
  by('m-del').addEventListener('click',deleteEditor);
- by('m-cancel').addEventListener('click',closeEditor);
- by('modal').addEventListener('click',function(e){if(e.target===this)closeEditor();});
+ by('m-cancel').addEventListener('click',function(){
+  if(!closeEditor()){
+   if(confirm('입력한 내용을 버리고 닫을까요?'))closeEditor(true);
+  }
+ });
+ var mDown=null;
+ by('modal').addEventListener('mousedown',function(e){mDown=e.target;});
+ by('modal').addEventListener('click',function(e){
+  var onBack=(e.target===this&&mDown===this);mDown=null;
+  if(onBack)closeEditor();
+ });
  by('imp-go').onclick=runImport;
  by('imp-go2').onclick=runPaste;
  by('imp-url').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();runImport();}});
  by('compare').addEventListener('toggle',function(){if(this.open&&C.length)drawCompare();});
  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!by('modal').hidden)closeEditor();});
+
  sb.auth.onAuthStateChange(function(_e,s){
   var had=!!session;session=s;
   by('signin').hidden=true;
