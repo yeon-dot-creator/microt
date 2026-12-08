@@ -189,7 +189,7 @@ body.editing .addbar{display:block}
 #imp-text{min-height:110px;font-size:12px}
 #m-import{border-bottom:1px solid var(--line);margin-bottom:14px}
 .pvol{font-size:11.5px;color:var(--mut)}
-.poem{font-size:11px;color:var(--mut);opacity:.85}
+.pentry{font-size:11px;color:var(--mut);opacity:.9}
 .pstats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .pstat{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 11px;
  display:flex;flex-direction:column;gap:1px;box-shadow:var(--sh)}
@@ -473,7 +473,7 @@ function norm(){
   조사채널:r.channel,현지통화:r.currency,통화코드:r.currency_code,데이터검증:r.verified,비고:r.note,
   스킨케어_출처URL:r.skincare_src,퍼스널케어_출처URL:r.personalcare_src,인구_출처URL:r.population_src};});
  FA=RAW.facts.map(function(r){return{_t:'facts',_id:r.id,_r:r,국가:r.country,구분:r.kind,항목:r.item,값:r.value,비고:r.note,출처:r.source,출처URL:r.source_url};});
- P=RAW.products.map(function(r){return{_t:'products',_id:r.id,_r:r,국가:r.country,제품명:r.product,판매사:r.maker,판매사국가:r.maker_origin,
+ P=RAW.products.map(function(r){return{_t:'products',_id:r.id,_r:r,국가:r.country,제품명:r.product,브랜드:r.maker,브랜드국가:r.maker_origin,진출방식:r.entry_mode,유통사:r.distributor,
   주요원재료:r.ingredients,용량:r.volume,현지가:r.price_local,통화:r.currency,한화:r.price_krw,
   통화코드:r.currency_code,터피네올:r.terpineol?'O':'',티트리:r.tea_tree?'O':'',주요성분:r.key_ingredient,판매처:r.listing,판매처URL:r.listing_url,비고:r.note,사진:r.photo_key};});
  R=RAW.registry.map(function(r){return{_t:'registry',_id:r.id,_r:r,국가:r.country,기기:r.device,등록제품명:r.product_name,
@@ -489,6 +489,14 @@ function norm(){
 /* ---------- 편집 폼 정의 ---------- */
 var KINDS=['유병률','수술 현황','기기 등록','수가','공공조달','제도·보험','시장 메모','정정'];
 function countryOpts(){return C.map(function(c){return c['국가'];});}
+var ENTRY=['확인 안 됨','자국 브랜드','해외 브랜드 직진출','해외 브랜드 + 현지 유통사','현지 브랜드 + 해외 OEM'];
+function entryOpts(){return ENTRY;}
+// '터키'처럼 조사 때 쓴 이름과 국가 이름이 다른 경우를 맞춰 준다
+function sameCountry(a,b){
+ if(!a||!b)return false;
+ var n=function(x){return String(x).replace('터키','튀르키예').trim();};
+ return n(a)===n(b);
+}
 function scopeOpts(){
  var o=[{v:'',t:'전체 공통 (모든 나라)'}];
  if(state.country)o.push({v:state.country,t:state.country+'에만 적용'});
@@ -501,7 +509,9 @@ var FORMS={
   {k:'source',l:'출처 이름',t:'text'},{k:'source_url',l:'출처 주소',t:'url'}]},
  products:{label:'제품',fields:[
   {k:'country',l:'국가',t:'select',o:countryOpts,req:1},{k:'product',l:'제품명',t:'text',req:1},
-  {k:'maker',l:'판매사 (브랜드)',t:'text'},{k:'maker_origin',l:'판매사 국가',t:'text'},
+  {k:'maker',l:'브랜드 — 상자에 적힌 이름',t:'text'},{k:'maker_origin',l:'브랜드 국가',t:'text'},
+  {k:'entry_mode',l:'진출 방식',t:'select',o:entryOpts,noEmpty:1},
+  {k:'distributor',l:'현지 유통사 — 알 때만',t:'text'},
   {k:'volume',l:'용량 · 수량',t:'text'},
   {k:'price_local',l:'현지가',t:'num'},{k:'currency',l:'현지 통화 (부르는 이름)',t:'text'},
   {k:'currency_code',l:'통화 코드 — 비우면 국가 기본값 (예: USD)',t:'text'},{k:'price_krw',l:'한화(원) — 비워 두면 환율로 자동 계산',t:'num'},
@@ -631,7 +641,7 @@ function topIngredients(t){
 function applyImport(d,url){
  var filled=[];
  if(setIfEmpty('product',d.name))filled.push('제품명');
- if(setIfEmpty('maker',d.brand))filled.push('판매사');
+ if(setIfEmpty('maker',d.brand))filled.push('브랜드');
  if(setIfEmpty('volume',d.volume))filled.push('용량');
  if(setIfEmpty('price_local',d.price))filled.push('현지가');
  if(setIfEmpty('currency',currencyLabel(d.currency)))filled.push('통화');
@@ -1230,6 +1240,9 @@ function drawProdStats(rows){
   stat('평균가',fi(Math.round(avg))+'원');
   stat('가격대',fi(Math.round(Math.min.apply(null,kws)))+'~'+fi(Math.round(Math.max.apply(null,kws)))+'원');
  }
+ var dom=rows.filter(function(p){return sameCountry(p['브랜드국가'],p['국가']);}).length;
+ var fgn=rows.filter(function(p){return p['브랜드국가']&&!sameCountry(p['브랜드국가'],p['국가']);}).length;
+ if(dom||fgn)stat('브랜드',(dom?'자국 '+dom+'개':'')+(dom&&fgn?' · ':'')+(fgn?'해외 '+fgn+'개':''));
  if(top.length)stat('많이 쓰인 성분',top.map(function(k){return k+' '+cnt[k];}).join(' · '));
  if(tp||tt)stat('터피네올 · 티트리',tp+'개 · '+tt+'개');
  if(liquid||sheet)stat('형태',(liquid?'액상 '+liquid+'개':'')+(liquid&&sheet?' · ':'')+(sheet?'시트 '+sheet+'개':''));
@@ -1248,7 +1261,10 @@ function drawProducts(rows){
   else card.appendChild(el('div','pimg noimg','사진 없음'));
   var b=el('div','pbody');
   b.appendChild(el('div','pname',p['제품명']));
-  b.appendChild(el('div','pmaker',(p['판매사']||'판매사 미상')+(p['판매사국가']?' · '+p['판매사국가']:'')));
+  b.appendChild(el('div','pmaker',(p['브랜드']||'브랜드 미상')+(p['브랜드국가']?' · '+p['브랜드국가']:'')));
+  var em=p['진출방식'],dist=p['유통사'];
+  if((em&&em!=='확인 안 됨')||dist)
+   b.appendChild(el('div','pentry',[em&&em!=='확인 안 됨'?em:'',dist?'유통 '+dist:''].filter(Boolean).join(' · ')));
   if(p['용량'])b.appendChild(el('div','pvol',p['용량']));
   var kw=krwOf(p);
   var pr=el('div','pprice');pr.appendChild(el('b',null,kw.v==null?'—':fi(Math.round(kw.v))+'원'));
@@ -1379,7 +1395,7 @@ function drawPrice(){
    var on=p['터피네올']==='O';
    var c=sv('circle',{cx:x(+krwOf(p).v),cy:cy,r:5.5,fill:on?'var(--c0)':'var(--muted)',stroke:'var(--bg)'});
    c.addEventListener('pointerenter',function(){tip.show([{k:p['제품명'],v:''},{k:'국가',v:p['국가']},
-    {k:'판매사',v:(p['판매사']||'—')+(p['판매사국가']?' ('+p['판매사국가']+')':'')},{k:'한화',v:fi(Math.round(krwOf(p).v))+'원'}],x(+krwOf(p).v),cy-6);});
+    {k:'브랜드',v:(p['브랜드']||'—')+(p['브랜드국가']?' ('+p['브랜드국가']+')':'')},{k:'한화',v:fi(Math.round(krwOf(p).v))+'원'}],x(+krwOf(p).v),cy-6);});
    c.addEventListener('pointerleave',tip.hide);s.appendChild(c);});});
 }
 
