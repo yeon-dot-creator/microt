@@ -464,7 +464,7 @@ function norm(){
  FA=RAW.facts.map(function(r){return{_t:'facts',_id:r.id,_r:r,국가:r.country,구분:r.kind,항목:r.item,값:r.value,비고:r.note,출처:r.source,출처URL:r.source_url};});
  P=RAW.products.map(function(r){return{_t:'products',_id:r.id,_r:r,국가:r.country,제품명:r.product,제조사:r.maker,제조국:r.maker_origin,
   주요원재료:r.ingredients,용량:r.volume,현지가:r.price_local,통화:r.currency,한화:r.price_krw,
-  터피네올:r.terpineol?'O':'',티트리:r.tea_tree?'O':'',판매처:r.listing,판매처URL:r.listing_url,비고:r.note,사진:r.photo_key};});
+  통화코드:r.currency_code,터피네올:r.terpineol?'O':'',티트리:r.tea_tree?'O':'',판매처:r.listing,판매처URL:r.listing_url,비고:r.note,사진:r.photo_key};});
  R=RAW.registry.map(function(r){return{_t:'registry',_id:r.id,_r:r,국가:r.country,기기:r.device,등록제품명:r.product_name,
   현지등록권자:r.holder,등록권자URL:r.holder_url,등록번호:r.reg_id,일자:r.reg_date,레지스트리URL:r.registry_url};});
  S=RAW.surgery.map(function(r){return{_t:'surgery',_id:r.id,_r:r,국가:r.country,지표:r.metric,단위:r.unit,연도:+r.year,값:+r.value,출처:r.source,출처URL:r.source_url};});
@@ -487,7 +487,8 @@ var FORMS={
   {k:'country',l:'국가',t:'select',o:countryOpts,req:1},{k:'product',l:'제품명',t:'text',req:1},
   {k:'maker',l:'제조사',t:'text'},{k:'maker_origin',l:'제조국',t:'text'},
   {k:'volume',l:'용량 · 수량',t:'text'},
-  {k:'price_local',l:'현지가',t:'num'},{k:'currency',l:'현지 통화',t:'text'},{k:'price_krw',l:'한화(원) — 비워 두면 환율로 자동 계산',t:'num'},
+  {k:'price_local',l:'현지가',t:'num'},{k:'currency',l:'현지 통화 (부르는 이름)',t:'text'},
+  {k:'currency_code',l:'통화 코드 — 비우면 국가 기본값 (예: USD)',t:'text'},{k:'price_krw',l:'한화(원) — 비워 두면 환율로 자동 계산',t:'num'},
   {k:'terpineol',l:'터피네올 함유',t:'bool'},{k:'tea_tree',l:'티트리 함유',t:'bool'},
   {k:'ingredients',l:'주요 원재료',t:'area',wide:1},{k:'note',l:'비고',t:'area',wide:1},
   {k:'listing',l:'판매처 이름',t:'text'},{k:'listing_url',l:'판매처 주소',t:'url'},
@@ -555,7 +556,8 @@ function ccOf(country){
  return (c&&c['통화코드'])?String(c['통화코드']).toUpperCase():'';
 }
 function krwOf(p){
- var cc=ccOf(p['국가']),lp=p['현지가'];
+ var cc=(p['통화코드']?String(p['통화코드']).toUpperCase():'')||ccOf(p['국가']);
+ var lp=p['현지가'];
  if(lp!=null&&cc&&FX.ok&&FX.rates[cc])return {v:lp/FX.rates[cc],live:true,cc:cc};
  return {v:p['한화'],live:false,cc:cc};
 }
@@ -583,18 +585,25 @@ function currencyLabel(iso){
 async function pullPhoto(src){
  try{
   var r=await fetch(FN+'?key='+encodeURIComponent(SUPABASE_ANON_KEY)+'&img='+encodeURIComponent(src));
-  var j=await r.json();
-  if(!j||!j.ok)return false;
-  var bin=atob(j.b64),arr=new Uint8Array(bin.length);
-  for(var i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
-  impPhoto=new Blob([arr],{type:j.mime||'image/jpeg'});
-  var pv=document.querySelector('.imgprev'),non=document.querySelector('.imgnone');
-  if(pv){pv.src=URL.createObjectURL(impPhoto);pv.hidden=false;}
-  if(non)non.hidden=true;
-  var del=document.querySelector('.imgfld .mini');if(del)del.hidden=false;
-  imgClear=false;
+  if(!r.ok)return false;
+  var ct=r.headers.get('content-type')||'';
+  if(ct.indexOf('image/')!==0)return false;
+  var bl=await r.blob();
+  if(!bl.size||bl.size>5*1024*1024)return false;
+  impPhoto=bl;
+  showPreview(bl);
   return true;
  }catch(e){return false;}
+}
+function showPreview(bl){
+ var pv=document.querySelector('.imgprev'),non=document.querySelector('.imgnone');
+ if(pv){
+  if(pv.dataset.ou){try{URL.revokeObjectURL(pv.dataset.ou);}catch(e){}}
+  var ou=URL.createObjectURL(bl);pv.dataset.ou=ou;pv.src=ou;pv.hidden=false;
+ }
+ if(non)non.hidden=true;
+ var del=document.querySelector('.imgfld .mini');if(del)del.hidden=false;
+ imgClear=false;
 }
 function applyImport(d,url){
  var filled=[];
@@ -603,6 +612,7 @@ function applyImport(d,url){
  if(setIfEmpty('volume',d.volume))filled.push('용량');
  if(setIfEmpty('price_local',d.price))filled.push('현지가');
  if(setIfEmpty('currency',currencyLabel(d.currency)))filled.push('통화');
+ if(setIfEmpty('currency_code',d.currency))filled.push('통화 코드');
  if(setIfEmpty('ingredients',d.ingredients))filled.push('원재료');
  if(url){
   if(setIfEmpty('listing_url',url))filled.push('판매처 주소');
@@ -666,6 +676,7 @@ function shrink(file){
   var url=URL.createObjectURL(file),im=new Image();
   im.onload=function(){
    try{
+    if(im.width*im.height>40000000){URL.revokeObjectURL(url);return res(null);}
     var mx=900,sc=Math.min(1,mx/Math.max(im.width,im.height));
     var cv=document.createElement('canvas');
     cv.width=Math.max(1,Math.round(im.width*sc));cv.height=Math.max(1,Math.round(im.height*sc));
@@ -723,10 +734,10 @@ function openEditor(table,row,preset){
    var fi2=el('input');fi2.type='file';fi2.id='mf-'+f.k;
    fi2.accept='image/jpeg,image/png,image/webp,image/gif';
    var del=el('button','mini','사진 지우기');del.type='button';del.hidden=!cur;
-   fi2.onchange=function(){var fl=this.files&&this.files[0];if(!fl)return;
-    pv.src=URL.createObjectURL(fl);pv.hidden=false;non.hidden=true;del.hidden=false;imgClear=false;};
-   del.onclick=function(){imgClear=true;fi2.value='';pv.hidden=true;pv.removeAttribute('src');
-    non.hidden=false;this.hidden=true;};
+   fi2.onchange=function(){var fl=this.files&&this.files[0];if(!fl)return;impPhoto=null;showPreview(fl);};
+   del.onclick=function(){imgClear=true;impPhoto=null;fi2.value='';
+    if(pv.dataset.ou){try{URL.revokeObjectURL(pv.dataset.ou);}catch(e){}pv.removeAttribute('data-ou');}
+    pv.hidden=true;pv.removeAttribute('src');non.hidden=false;this.hidden=true;};
    box.appendChild(pv);box.appendChild(non);box.appendChild(fi2);box.appendChild(del);
    w.appendChild(box);body.appendChild(w);return;
   }
@@ -1129,7 +1140,12 @@ function drawProducts(rows){
   var kw=krwOf(p);
   var pr=el('div','pprice');pr.appendChild(el('b',null,kw.v==null?'—':fi(Math.round(kw.v))+'원'));
   if(p['현지가']!=null)pr.appendChild(el('span','mut',' · '+fi(p['현지가'])+' '+(p['통화']||kw.cc||'')));
-  if(kw.live){var ft2=el('span','fxtag','환율');ft2.title='오늘 환율로 자동 환산 ('+(FX.date||'')+')';pr.appendChild(ft2);}
+  if(kw.live){
+   var own=p['통화코드']&&String(p['통화코드']).toUpperCase()!==ccOf(p['국가']);
+   var ft2=el('span','fxtag',own?('환율 '+kw.cc):'환율');
+   ft2.title=kw.cc+' 기준 오늘 환율로 자동 환산 ('+(FX.date||'')+')';
+   pr.appendChild(ft2);
+  }
   b.appendChild(pr);
   if(p['주요원재료'])b.appendChild(el('div','ping',p['주요원재료']));
   var tg=el('div','ptags');
