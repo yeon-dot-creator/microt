@@ -465,7 +465,7 @@ function norm(){
  FA=RAW.facts.map(function(r){return{_t:'facts',_id:r.id,_r:r,국가:r.country,구분:r.kind,항목:r.item,값:r.value,비고:r.note,출처:r.source,출처URL:r.source_url};});
  P=RAW.products.map(function(r){return{_t:'products',_id:r.id,_r:r,국가:r.country,제품명:r.product,제조사:r.maker,제조국:r.maker_origin,
   주요원재료:r.ingredients,용량:r.volume,현지가:r.price_local,통화:r.currency,한화:r.price_krw,
-  통화코드:r.currency_code,터피네올:r.terpineol?'O':'',티트리:r.tea_tree?'O':'',판매처:r.listing,판매처URL:r.listing_url,비고:r.note,사진:r.photo_key};});
+  통화코드:r.currency_code,터피네올:r.terpineol?'O':'',티트리:r.tea_tree?'O':'',주요성분:r.key_ingredient,판매처:r.listing,판매처URL:r.listing_url,비고:r.note,사진:r.photo_key};});
  R=RAW.registry.map(function(r){return{_t:'registry',_id:r.id,_r:r,국가:r.country,기기:r.device,등록제품명:r.product_name,
   현지등록권자:r.holder,등록권자URL:r.holder_url,등록번호:r.reg_id,일자:r.reg_date,레지스트리URL:r.registry_url};});
  S=RAW.surgery.map(function(r){return{_t:'surgery',_id:r.id,_r:r,국가:r.country,지표:r.metric,단위:r.unit,연도:+r.year,값:+r.value,출처:r.source,출처URL:r.source_url};});
@@ -496,6 +496,7 @@ var FORMS={
   {k:'price_local',l:'현지가',t:'num'},{k:'currency',l:'현지 통화 (부르는 이름)',t:'text'},
   {k:'currency_code',l:'통화 코드 — 비우면 국가 기본값 (예: USD)',t:'text'},{k:'price_krw',l:'한화(원) — 비워 두면 환율로 자동 계산',t:'num'},
   {k:'terpineol',l:'터피네올 함유',t:'bool'},{k:'tea_tree',l:'티트리 함유',t:'bool'},
+  {k:'key_ingredient',l:'그 밖의 주요 성분 — 직접 입력 (쉼표로 구분)',t:'text',wide:1},
   {k:'ingredients',l:'주요 원재료',t:'area',wide:1},{k:'note',l:'비고',t:'area',wide:1},
   {k:'listing',l:'판매처 이름',t:'text'},{k:'listing_url',l:'판매처 주소',t:'url'},
   {k:'photo_key',l:'사진',t:'img',wide:1}]},
@@ -1207,6 +1208,8 @@ function drawProducts(rows){
   var tg=el('div','ptags');
   if(p['터피네올']==='O')tg.appendChild(el('span','tag tag-on','터피네올'));
   if(p['티트리']==='O')tg.appendChild(el('span','tag','티트리'));
+  if(p['주요성분'])String(p['주요성분']).split(/\s*[,·/]\s*/).forEach(function(x){
+   if(x.trim())tg.appendChild(el('span','tag',x.trim()));});
   if(tg.childNodes.length)b.appendChild(tg);
   if(p['비고'])b.appendChild(el('div','pnote',p['비고']));
   var ft=el('div','pbuy');
