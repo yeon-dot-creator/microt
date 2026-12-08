@@ -189,6 +189,13 @@ body.editing .addbar{display:block}
 #imp-text{min-height:110px;font-size:12px}
 #m-import{border-bottom:1px solid var(--line);margin-bottom:14px}
 .pvol{font-size:11.5px;color:var(--mut)}
+.pstats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.pstat{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 11px;
+ display:flex;flex-direction:column;gap:1px;box-shadow:var(--sh)}
+.pstat-k{font-size:10.5px;color:var(--mut)}
+.pstat-v{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.pmemo{font-size:13px;line-height:1.65;margin:0 0 14px;padding:11px 13px;background:var(--soft);
+ border:1px solid var(--line);border-radius:var(--r);max-width:84ch}
 </style>
 
 </head>
@@ -329,6 +336,8 @@ h4{font-size:13.5px;font-weight:650;margin:0 0 5px}
   <div class="blk" id="sec-prod" hidden>
    <h3 data-tk="sec.prod.title">주요 눈꺼풀세정제</h3>
    <p class="sub" data-tk="sec.prod.desc"></p>
+   <div id="p-stats"></div>
+   <p class="pmemo" data-tk="sec.prod.memo"></p>
    <div id="p-prod"></div>
    <div class="addbar" id="add-prod"></div>
   </div>
@@ -497,7 +506,6 @@ var FORMS={
   {k:'currency_code',l:'통화 코드 — 비우면 국가 기본값 (예: USD)',t:'text'},{k:'price_krw',l:'한화(원) — 비워 두면 환율로 자동 계산',t:'num'},
   {k:'terpineol',l:'터피네올 함유',t:'bool'},{k:'tea_tree',l:'티트리 함유',t:'bool'},
   {k:'key_ingredient',l:'주요 성분 — 카드에 태그로 표시 (쉼표나 / 로 구분)',t:'text',wide:1},
-  {k:'ingredients',l:'전성분 · 상세 — 가져오기로 채워지는 긴 목록',t:'area',wide:1},{k:'note',l:'비고',t:'area',wide:1},
   {k:'listing',l:'판매처 이름',t:'text'},{k:'listing_url',l:'판매처 주소',t:'url'},
   {k:'photo_key',l:'사진',t:'img',wide:1}]},
  registry:{label:'기기 등록',fields:[
@@ -613,6 +621,12 @@ function showPreview(bl){
  var del=document.querySelector('.imgfld .mini');if(del)del.hidden=false;
  imgClear=false;
 }
+function topIngredients(t){
+ if(!t)return '';
+ var parts=String(t).split(/\s*[,·\/]\s*/).filter(function(x){return x.trim();});
+ if(!parts.length)return '';
+ return parts.slice(0,6).join(', ')+(parts.length>6?' 등':'');
+}
 function applyImport(d,url){
  var filled=[];
  if(setIfEmpty('product',d.name))filled.push('제품명');
@@ -621,7 +635,7 @@ function applyImport(d,url){
  if(setIfEmpty('price_local',d.price))filled.push('현지가');
  if(setIfEmpty('currency',currencyLabel(d.currency)))filled.push('통화');
  if(setIfEmpty('currency_code',d.currency))filled.push('통화 코드');
- if(setIfEmpty('ingredients',d.ingredients))filled.push('원재료');
+ if(setIfEmpty('key_ingredient',topIngredients(d.ingredients)))filled.push('주요 성분');
  if(url){
   if(setIfEmpty('listing_url',url))filled.push('판매처 주소');
   var host='';try{host=new URL(url).hostname.replace(/^www\./,'');}catch(e){}
@@ -962,6 +976,7 @@ function paintTexts(){
   var v=row?fillTokens(T(k)):node.getAttribute('data-fallback');
   if(v==null)v=node.textContent;
   node.textContent=v;
+  if(node.classList.contains('pmemo'))node.hidden=(!v&&!editMode);
   if(editMode&&row){
    var own=!!(state.country&&TXTC[state.country]&&TXTC[state.country][k]);
    var b=el('button','tedit'+(own?' own':''),own?'✎'+state.country:'✎');b.type='button';
@@ -1126,7 +1141,7 @@ function render(){
   dn.appendChild(p);});
 
  by('trend-card').classList.toggle('hide',!sur.length);
- drawShare(sur);drawTrend(sur);drawProducts(prods);drawSrc(c,sur,regs);
+ drawShare(sur);drawTrend(sur);drawProdStats(prods);drawProducts(prods);drawSrc(c,sur,regs);
  drawCompare();
 }
 
@@ -1178,6 +1193,46 @@ function drawShare(rows){
   li.appendChild(el('span','mut',' ('+fi(d.v)+'건)'));ul.appendChild(li);});
  box.appendChild(ul);
 }
+function drawProdStats(rows){
+ var box=by('p-stats');if(!box)return;
+ box.replaceChildren();
+ if(rows.length<2)return;
+ var kws=rows.map(krwOf).map(function(k){return k.v;}).filter(function(v){return v!=null&&v>0;});
+ var cnt={};
+ rows.forEach(function(p){
+  String(p['주요성분']||'').split(/\s*[,·\/]\s*/).forEach(function(x){
+   x=x.trim().replace(/\s*등$/,'');
+   if(x)cnt[x]=(cnt[x]||0)+1;
+  });
+ });
+ var top=Object.keys(cnt).filter(function(k){return cnt[k]>1;})
+   .sort(function(a,b){return cnt[b]-cnt[a];}).slice(0,3);
+ var liquid=0,sheet=0;
+ rows.forEach(function(p){
+  var v=String(p['용량']||'')+' '+String(p['제품명']||'');
+  if(/매|개입|wipes?|pads?|sachets?|adet/i.test(v))sheet++;
+  else if(/\d+\s?(ml|g)\b/i.test(v))liquid++;
+ });
+ var tp=rows.filter(function(p){return p['터피네올']==='O';}).length;
+ var tt=rows.filter(function(p){return p['티트리']==='O';}).length;
+
+ function stat(k,v){
+  var d=el('div','pstat');
+  d.appendChild(el('span','pstat-k',k));
+  d.appendChild(el('span','pstat-v',v));
+  box.appendChild(d);
+ }
+ box.className='pstats';
+ stat('조사 제품',rows.length+'개');
+ if(kws.length>1){
+  var avg=kws.reduce(function(a,b){return a+b;},0)/kws.length;
+  stat('평균가',fi(Math.round(avg))+'원');
+  stat('가격대',fi(Math.round(Math.min.apply(null,kws)))+'~'+fi(Math.round(Math.max.apply(null,kws)))+'원');
+ }
+ if(top.length)stat('많이 쓰인 성분',top.map(function(k){return k+' '+cnt[k];}).join(' · '));
+ if(tp||tt)stat('터피네올 · 티트리',tp+'개 · '+tt+'개');
+ if(liquid||sheet)stat('형태',(liquid?'액상 '+liquid+'개':'')+(liquid&&sheet?' · ':'')+(sheet?'시트 '+sheet+'개':''));
+}
 function drawProducts(rows){
  var box=by('p-prod');box.replaceChildren();
  if(!rows.length){box.appendChild(el('p','empty','수집된 제품이 없습니다.'));return;}
@@ -1204,15 +1259,13 @@ function drawProducts(rows){
    pr.appendChild(ft2);
   }
   b.appendChild(pr);
-  var ing=p['주요원재료'],ki=p['주요성분'];
-  if(ing&&String(ing).trim()!==String(ki||'').trim())b.appendChild(el('div','ping',ing));
+
   var tg=el('div','ptags');
   if(p['터피네올']==='O')tg.appendChild(el('span','tag tag-on','터피네올'));
   if(p['티트리']==='O')tg.appendChild(el('span','tag','티트리'));
   if(p['주요성분'])String(p['주요성분']).split(/\s*[,·/]\s*/).forEach(function(x){
    if(x.trim())tg.appendChild(el('span','tag',x.trim()));});
   if(tg.childNodes.length)b.appendChild(tg);
-  if(p['비고'])b.appendChild(el('div','pnote',p['비고']));
   var ft=el('div','pbuy');
   if(safe(p['판매처URL']))ft.appendChild(link(p['판매처URL'],'판매 페이지 ↗'));
   if(editMode){var e=el('button','mini','수정');e.type='button';e.onclick=function(){openEditor('products',p._r);};ft.appendChild(e);}
