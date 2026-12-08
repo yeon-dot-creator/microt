@@ -179,6 +179,15 @@ body.editing .addbar{display:block}
 .fxnote{font-size:12px;color:var(--mut);margin:0 0 10px}
 .axname{font-size:10.5px;fill:var(--mut)}
 .qlab{font-size:10px;fill:var(--mut);opacity:.6}
+.imp-row{display:flex;gap:8px;margin:0 0 10px}
+.imp-row input{flex:1}
+.imp-msg{font-size:12px;line-height:1.5;margin:-4px 0 10px;color:var(--mut)}
+.imp-msg.ok{color:var(--ok)}
+.imp-msg.bad{color:var(--warn)}
+#imp-paste{margin:0 0 12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+#imp-text{min-height:110px;font-size:12px}
+#m-import{border-bottom:1px solid var(--line);margin-bottom:14px}
+.pvol{font-size:11.5px;color:var(--mut)}
 </style>
 
 </head>
@@ -361,6 +370,17 @@ h4{font-size:13.5px;font-weight:650;margin:0 0 5px}
  <div class="mbox">
   <h3 id="m-title">편집</h3>
   <p class="sub" id="m-hint" hidden></p>
+  <div id="m-import" hidden>
+   <div class="imp-row">
+    <input type="url" id="imp-url" placeholder="판매 페이지 주소를 붙여넣으세요">
+    <button class="btn ghost" type="button" id="imp-go">가져오기</button>
+   </div>
+   <p class="imp-msg" id="imp-msg" hidden></p>
+   <div id="imp-paste" hidden>
+    <textarea id="imp-text" placeholder="판매 페이지에서 전체 선택(Ctrl+A) 후 복사해서 여기에 붙여넣으세요"></textarea>
+    <button class="btn ghost" type="button" id="imp-go2">붙여넣은 내용에서 찾기</button>
+   </div>
+  </div>
   <div class="form" id="m-body"></div>
   <p class="msg" id="m-msg"></p>
   <div class="mbar">
@@ -443,7 +463,7 @@ function norm(){
   스킨케어_출처URL:r.skincare_src,퍼스널케어_출처URL:r.personalcare_src,인구_출처URL:r.population_src};});
  FA=RAW.facts.map(function(r){return{_t:'facts',_id:r.id,_r:r,국가:r.country,구분:r.kind,항목:r.item,값:r.value,비고:r.note,출처:r.source,출처URL:r.source_url};});
  P=RAW.products.map(function(r){return{_t:'products',_id:r.id,_r:r,국가:r.country,제품명:r.product,제조사:r.maker,제조국:r.maker_origin,
-  주요원재료:r.ingredients,현지가:r.price_local,통화:r.currency,한화:r.price_krw,
+  주요원재료:r.ingredients,용량:r.volume,현지가:r.price_local,통화:r.currency,한화:r.price_krw,
   터피네올:r.terpineol?'O':'',티트리:r.tea_tree?'O':'',판매처:r.listing,판매처URL:r.listing_url,비고:r.note,사진:r.photo_key};});
  R=RAW.registry.map(function(r){return{_t:'registry',_id:r.id,_r:r,국가:r.country,기기:r.device,등록제품명:r.product_name,
   현지등록권자:r.holder,등록권자URL:r.holder_url,등록번호:r.reg_id,일자:r.reg_date,레지스트리URL:r.registry_url};});
@@ -466,6 +486,7 @@ var FORMS={
  products:{label:'제품',fields:[
   {k:'country',l:'국가',t:'select',o:countryOpts,req:1},{k:'product',l:'제품명',t:'text',req:1},
   {k:'maker',l:'제조사',t:'text'},{k:'maker_origin',l:'제조국',t:'text'},
+  {k:'volume',l:'용량 · 수량',t:'text'},
   {k:'price_local',l:'현지가',t:'num'},{k:'currency',l:'현지 통화',t:'text'},{k:'price_krw',l:'한화(원) — 비워 두면 환율로 자동 계산',t:'num'},
   {k:'terpineol',l:'터피네올 함유',t:'bool'},{k:'tea_tree',l:'티트리 함유',t:'bool'},
   {k:'ingredients',l:'주요 원재료',t:'area',wide:1},{k:'note',l:'비고',t:'area',wide:1},
@@ -538,7 +559,102 @@ function krwOf(p){
  if(lp!=null&&cc&&FX.ok&&FX.rates[cc])return {v:lp/FX.rates[cc],live:true,cc:cc};
  return {v:p['한화'],live:false,cc:cc};
 }
-var modalState=null, imgClear=false;
+var modalState=null, imgClear=false, impPhoto=null;
+var FN=SUPABASE_URL+'/functions/v1/fetch-product';
+
+function impSay(t,cls){
+ var m=by('imp-msg');if(!m)return;
+ m.textContent=t||'';m.className='imp-msg'+(cls?' '+cls:'');m.hidden=!t;
+}
+function setIfEmpty(k,v){
+ if(v==null||v==='')return false;
+ var e=by('mf-'+k);if(!e||(e.value&&e.value.trim()))return false;
+ e.value=v;return true;
+}
+function currencyLabel(iso){
+ if(!iso)return '';
+ var ctry=(modalState&&modalState.row&&modalState.row['국가'])||
+   (by('mf-country')&&by('mf-country').value)||state.country;
+ var c=C.filter(function(x){return x['국가']===ctry;})[0];
+ if(c&&c['통화코드']&&String(c['통화코드']).toUpperCase()===String(iso).toUpperCase()&&c['현지통화'])
+  return c['현지통화'];
+ return iso;
+}
+async function pullPhoto(src){
+ try{
+  var r=await fetch(FN+'?key='+encodeURIComponent(SUPABASE_ANON_KEY)+'&img='+encodeURIComponent(src));
+  var j=await r.json();
+  if(!j||!j.ok)return false;
+  var bin=atob(j.b64),arr=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+  impPhoto=new Blob([arr],{type:j.mime||'image/jpeg'});
+  var pv=document.querySelector('.imgprev'),non=document.querySelector('.imgnone');
+  if(pv){pv.src=URL.createObjectURL(impPhoto);pv.hidden=false;}
+  if(non)non.hidden=true;
+  var del=document.querySelector('.imgfld .mini');if(del)del.hidden=false;
+  imgClear=false;
+  return true;
+ }catch(e){return false;}
+}
+function applyImport(d,url){
+ var filled=[];
+ if(setIfEmpty('product',d.name))filled.push('제품명');
+ if(setIfEmpty('maker',d.brand))filled.push('제조사');
+ if(setIfEmpty('volume',d.volume))filled.push('용량');
+ if(setIfEmpty('price_local',d.price))filled.push('현지가');
+ if(setIfEmpty('currency',currencyLabel(d.currency)))filled.push('통화');
+ if(setIfEmpty('ingredients',d.ingredients))filled.push('원재료');
+ if(url){
+  if(setIfEmpty('listing_url',url))filled.push('판매처 주소');
+  var host='';try{host=new URL(url).hostname.replace(/^www\./,'');}catch(e){}
+  if(setIfEmpty('listing',host))filled.push('판매처');
+ }
+ return filled;
+}
+async function runImport(){
+ var url=(by('imp-url').value||'').trim();
+ if(!url){impSay('주소를 넣어 주세요.','bad');return;}
+ impSay('가져오는 중…');
+ by('imp-go').disabled=true;
+ try{
+  var r=await fetch(FN+'?key='+encodeURIComponent(SUPABASE_ANON_KEY)+'&url='+encodeURIComponent(url));
+  var d=await r.json();
+  if(!d||!d.ok){
+   impSay((d&&d.note)||'가져오지 못했습니다.','bad');
+   by('imp-paste').hidden=false;
+   setIfEmpty('listing_url',url);
+   return;
+  }
+  var filled=applyImport(d,url);
+  var pic=false;
+  if(d.image)pic=await pullPhoto(d.image);
+  if(pic)filled.push('사진');
+  if(!filled.length){
+   impSay(d.note||'새로 채울 내용이 없습니다. 빈 칸만 자동으로 채웁니다.','bad');
+   by('imp-paste').hidden=false;
+  }else{
+   impSay(filled.join(', ')+' 채웠습니다. 맞는지 확인하고 저장하세요.'+(d.note?' '+d.note:''),'ok');
+   if(d.note)by('imp-paste').hidden=false;
+  }
+ }catch(e){
+  impSay('가져오지 못했습니다 — '+((e&&e.message)||e),'bad');
+  by('imp-paste').hidden=false;
+ }finally{ by('imp-go').disabled=false; }
+}
+async function runPaste(){
+ var t=(by('imp-text').value||'').trim();
+ if(t.length<30){impSay('붙여넣은 내용이 너무 짧습니다.','bad');return;}
+ impSay('찾는 중…');
+ try{
+  var r=await fetch(FN+'?key='+encodeURIComponent(SUPABASE_ANON_KEY),
+   {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t})});
+  var d=await r.json();
+  if(!d||!d.ok){impSay('내용에서 찾지 못했습니다.','bad');return;}
+  var filled=applyImport(d,(by('imp-url').value||'').trim());
+  impSay(filled.length?filled.join(', ')+' 채웠습니다. '+d.note:'찾은 값이 없습니다. 직접 넣어 주세요.',
+   filled.length?'ok':'bad');
+ }catch(e){ impSay('찾지 못했습니다 — '+((e&&e.message)||e),'bad'); }
+}
 function photoSrc(k){
  if(!k)return '';
  if(String(k).indexOf('sb:')===0)return SUPABASE_URL+'/storage/v1/object/public/photos/'+String(k).slice(3);
@@ -585,7 +701,17 @@ function openEditor(table,row,preset){
  modalState={table:table,row:row||null};
  by('m-title').textContent=(row?spec.label+' 수정':spec.label+' 추가');
  var body=by('m-body');body.replaceChildren();
- imgClear=false;
+ imgClear=false;impPhoto=null;
+ var imp=by('m-import');
+ if(imp){
+  var isProd=table==='products';
+  imp.hidden=!isProd;
+  if(isProd){
+   by('imp-url').value=(row&&row.listing_url)||'';
+   by('imp-text').value='';by('imp-paste').hidden=true;
+   impSay(row?'':'주소를 넣고 가져오기를 누르면 빈 칸을 채웁니다.');
+  }
+ }
  spec.fields.forEach(function(f){
   var w=el('div','fld'+(f.wide?' wide':''));
   var lab=el('label',null,f.l+(f.req?' *':''));lab.htmlFor='mf-'+f.k;w.appendChild(lab);
@@ -651,9 +777,10 @@ async function saveEditor(){
  var who=(session&&session.user&&session.user.email)||null;
  got.data.updated_by=who;
  var pf=by('mf-photo_key');
- if(pf&&pf.files&&pf.files[0]){
+ var picked=(pf&&pf.files&&pf.files[0])||impPhoto;
+ if(picked){
   by('m-msg').textContent='사진 올리는 중…';by('m-msg').className='msg';
-  try{ got.data.photo_key='sb:'+await uploadPhoto(pf.files[0]); }
+  try{ got.data.photo_key='sb:'+await uploadPhoto(picked); }
   catch(e){ by('m-msg').textContent='사진 올리기 실패 — '+((e&&e.message)||e);
    by('m-msg').className='msg bad'; return; }
  }else if(imgClear&&FORMS[modalState.table].fields.some(function(f){return f.t==='img';})){
@@ -998,6 +1125,7 @@ function drawProducts(rows){
   var b=el('div','pbody');
   b.appendChild(el('div','pname',p['제품명']));
   b.appendChild(el('div','pmaker',(p['제조사']||'제조사 미상')+(p['제조국']?' · '+p['제조국']:'')));
+  if(p['용량'])b.appendChild(el('div','pvol',p['용량']));
   var kw=krwOf(p);
   var pr=el('div','pprice');pr.appendChild(el('b',null,kw.v==null?'—':fi(Math.round(kw.v))+'원'));
   if(p['현지가']!=null)pr.appendChild(el('span','mut',' · '+fi(p['현지가'])+' '+(p['통화']||kw.cc||'')));
@@ -1212,6 +1340,9 @@ async function boot(){
  by('m-del').addEventListener('click',deleteEditor);
  by('m-cancel').addEventListener('click',closeEditor);
  by('modal').addEventListener('click',function(e){if(e.target===this)closeEditor();});
+ by('imp-go').onclick=runImport;
+ by('imp-go2').onclick=runPaste;
+ by('imp-url').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();runImport();}});
  by('compare').addEventListener('toggle',function(){if(this.open&&C.length)drawCompare();});
  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!by('modal').hidden)closeEditor();});
  sb.auth.onAuthStateChange(function(_e,s){
