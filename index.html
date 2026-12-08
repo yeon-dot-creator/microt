@@ -151,6 +151,7 @@ body.editing .addbar{display:block}
 .loading{font-size:12.5px;color:var(--mut);padding:30px 0}
 .tedit{font:inherit;font-size:11px;line-height:1;padding:2px 6px;border-radius:999px;border:1px dashed var(--line);background:var(--bg);color:var(--mut);cursor:pointer;vertical-align:middle}
 .tedit:hover{color:var(--fg);border-color:var(--fg)}
+.tedit.own{border-style:solid;border-color:color-mix(in srgb,var(--c0) 45%,var(--line));color:var(--c0)}
 #m-hint{margin:-6px 0 10px}
 .hregion{margin-top:22px}
 .hregion h4{display:flex;align-items:baseline;gap:9px;margin:0 0 11px}
@@ -468,7 +469,7 @@ function norm(){
  R=RAW.registry.map(function(r){return{_t:'registry',_id:r.id,_r:r,국가:r.country,기기:r.device,등록제품명:r.product_name,
   현지등록권자:r.holder,등록권자URL:r.holder_url,등록번호:r.reg_id,일자:r.reg_date,레지스트리URL:r.registry_url};});
  S=RAW.surgery.map(function(r){return{_t:'surgery',_id:r.id,_r:r,국가:r.country,지표:r.metric,단위:r.unit,연도:+r.year,값:+r.value,출처:r.source,출처URL:r.source_url};});
- TXT={};RAW.texts.forEach(function(t){TXT[t.key]=t;});
+ buildTexts();
  if(RAW.texts.length)cacheSave();
  SRC=RAW.sources.map(function(r){return{_t:'sources',_id:r.id,_r:r,항목:r.item,출처:r.source,출처URL:r.source_url};});
  if(state.country&&!C.some(function(c){return c['국가']===state.country;}))state.country=null;
@@ -478,6 +479,11 @@ function norm(){
 /* ---------- 편집 폼 정의 ---------- */
 var KINDS=['유병률','수술 현황','기기 등록','수가','공공조달','제도·보험','시장 메모','정정'];
 function countryOpts(){return C.map(function(c){return c['국가'];});}
+function scopeOpts(){
+ var o=[{v:'',t:'전체 공통 (모든 나라)'}];
+ if(state.country)o.push({v:state.country,t:state.country+'에만 적용'});
+ return o;
+}
 var FORMS={
  facts:{label:'항목',fields:[
   {k:'country',l:'국가',t:'select',o:countryOpts,req:1},{k:'kind',l:'구분',t:'combo',o:function(){return KINDS.concat(uniq(FA.map(function(f){return f['구분'];})));},req:1},
@@ -517,6 +523,7 @@ var FORMS={
  texts:{label:'문구',fields:[
   {k:'label',l:'어디에 쓰이는 문구인지',t:'text',roEdit:1},
   {k:'key',l:'문구 코드',t:'text',roEdit:1,req:1},
+  {k:'country',l:'적용 범위',t:'select',o:scopeOpts,noEmpty:1},
   {k:'value',l:'내용',t:'area',wide:1},
   {k:'hint',l:'작성 도움말',t:'text',wide:1,roEdit:1}]}
 };
@@ -704,7 +711,6 @@ async function uploadPhoto(file){
 }
 function pkOf(t,row){
  if(t==='countries')return {name:row.name};
- if(t==='texts')return {key:row.key};
  return {id:row.id};
 }
 function openEditor(table,row,preset){
@@ -743,8 +749,10 @@ function openEditor(table,row,preset){
   }
   if(f.t==='area'){inp=el('textarea');}
   else if(f.t==='select'){inp=el('select');var vals=f.o();
-   if(!f.req)inp.appendChild(new Option('—',''));
-   vals.forEach(function(v){inp.appendChild(new Option(v,v));});}
+   if(!f.req&&!f.noEmpty)inp.appendChild(new Option('—',''));
+   vals.forEach(function(v){
+    if(v&&typeof v==='object')inp.appendChild(new Option(v.t,v.v));
+    else inp.appendChild(new Option(v,v));});}
   else if(f.t==='bool'){inp=el('input');inp.type='checkbox';}
   else if(f.t==='combo'){inp=el('input');inp.type='text';
    var dl=el('datalist');dl.id='dl-'+f.k;
@@ -757,7 +765,7 @@ function openEditor(table,row,preset){
   if(f.t==='bool')inp.checked=!!v;else inp.value=(v==null?'':v);
   w.appendChild(inp);body.appendChild(w);});
  by('m-del').hidden=!row;
- by('m-del').textContent='삭제';
+ by('m-del').textContent=(table==='texts'&&row&&row.country)?'이 나라 문구 지우기':'삭제';
  by('m-msg').textContent='';
  by('m-msg').className='msg';
  var h=by('m-hint');
@@ -825,10 +833,14 @@ async function saveEditor(){
  }
  by('m-msg').textContent='저장 중…';by('m-msg').className='msg';
  var t=modalState.table,row=modalState.row,res;
- if(row){
-  var key=pkOf(t,row);
-  res=await sb.from(t).update(got.data).match(key);
+ var scopeMoved=(t==='texts'&&row&&(got.data.country||'')!==(row.country||''));
+ if(row&&!scopeMoved){
+  res=await sb.from(t).update(got.data).match(pkOf(t,row));
  }else{
+  if(scopeMoved){
+   got.data.key=row.key;got.data.label=row.label;got.data.hint=row.hint;
+   got.data.sort_order=row.sort_order;
+  }
   res=await sb.from(t).insert(got.data);
  }
  if(res.error){by('m-msg').textContent='저장하지 못했습니다 — '+res.error.message;by('m-msg').className='msg bad';return;}
@@ -895,7 +907,22 @@ function mountAdd(id,table,preset,label){
  var host=by(id);if(!host)return;host.replaceChildren();
  var b=addBtn(table,preset,label);if(b)host.appendChild(b);}
 
-function T(key,fb){var t=TXT[key];return (t&&t.value!=null&&t.value!=='')?t.value:(fb||'');}
+var TXTC={};
+function buildTexts(){
+ TXT={};TXTC={};
+ (RAW.texts||[]).forEach(function(t){
+  if(!t||!t.key)return;
+  if(t.country){(TXTC[t.country]=TXTC[t.country]||{})[t.key]=t;}
+  else TXT[t.key]=t;
+ });
+}
+// the current country's own wording wins; otherwise the shared one
+function txtRow(key){
+ var c=state.country;
+ if(c&&TXTC[c]&&TXTC[c][key])return TXTC[c][key];
+ return TXT[key]||null;
+}
+function T(key,fb){var t=txtRow(key);return (t&&t.value!=null&&t.value!=='')?t.value:(fb||'');}
 var CACHE_KEY='microt.cache.v1', CNUM=null;
 function cacheSave(){
  try{
@@ -910,7 +937,7 @@ function cacheLoad(){
   var j=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');
   if(!j||!j.texts||!j.texts.length)return;
   CNUM=j.nums||null;
-  TXT={};j.texts.forEach(function(t){if(t&&t.key)TXT[t.key]=t;});
+  RAW.texts=j.texts||[];buildTexts();
   paintTexts();
  }catch(e){}
 }
@@ -930,12 +957,15 @@ function fillTokens(v){
 function paintTexts(){
  document.querySelectorAll('[data-tk]').forEach(function(node){
   var k=node.getAttribute('data-tk');
-  var v=TXT[k]?fillTokens(T(k)):node.getAttribute('data-fallback');
+  var row=txtRow(k);
+  var v=row?fillTokens(T(k)):node.getAttribute('data-fallback');
   if(v==null)v=node.textContent;
   node.textContent=v;
-  if(editMode&&TXT[k]){
-   var b=el('button','tedit','✎');b.type='button';b.title='이 문구 고치기';
-   b.onclick=function(ev){ev.stopPropagation();openEditor('texts',TXT[k]);};
+  if(editMode&&row){
+   var own=!!(state.country&&TXTC[state.country]&&TXTC[state.country][k]);
+   var b=el('button','tedit'+(own?' own':''),own?'✎'+state.country:'✎');b.type='button';
+   b.title=own?(state.country+'에만 적용되는 문구입니다'):'이 문구 고치기';
+   b.onclick=function(ev){ev.stopPropagation();openEditor('texts',row);};
    node.appendChild(document.createTextNode(' '));
    node.appendChild(b);
   }
