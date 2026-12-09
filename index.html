@@ -1756,10 +1756,20 @@ function drawShare(rows){
  if(series.length<2){box.classList.add('hide');return;}
  var yr=Math.max.apply(null,rows.map(function(r){return r['연도'];}));
  var last=series.map(function(n,i){var h=rows.filter(function(r){return r['지표']===n&&r['연도']===yr;})[0];return{name:n,v:h?h['값']:0,i:i};}).filter(function(d){return d.v>0;});
- var tot=last.reduce(function(a,b){return a+b.v;},0);
- if(!tot){box.classList.add('hide');return;}
+ // 합계 줄(독일 '녹내장 수술 총건수 (5-131~134)' 등)이 세부 항목과 같이 들어 있으면
+ // 두 번 세어진다. 이름이 합계처럼 보이고(총건수·전체·합계·total) 값도 나머지의 합과 맞아떨어질 때만
+ // 합계로 본다. 둘 중 하나만으로는 50/30/20 같은 멀쩡한 구성을 합계로 오인한다.
+ var sum=last.reduce(function(a,b){return a+b.v;},0),total=null;
+ for(var q=0;q<last.length;q++){
+  if(!/총\s*건|총건수|전체|합계|total/i.test(last[q].name))continue;
+  var rest=sum-last[q].v;
+  if(rest>0&&Math.abs(last[q].v-rest)<=rest*0.02){total=last[q];break;}
+ }
+ if(total)last=last.filter(function(d){return d!==total;});
+ var tot=total?total.v:sum;
+ if(!tot||last.length<2){box.classList.add('hide');return;}
  box.appendChild(el('h4',null,T('card.share.title','수술 유형별 비중')));
- box.appendChild(el('p','sharehead',yr+'년 전체 '+fi(tot)+'건'));
+ box.appendChild(el('p','sharehead',yr+'년 전체 '+fi(tot)+'건'+(total?' · '+total.name+' 기준':'')));
  var bar=el('div','sharebar');
  last.forEach(function(d){var g=el('div','seg');g.style.width=(d.v/tot*100)+'%';g.style.background=COL[d.i%COL.length];g.title=d.name;bar.appendChild(g);});
  box.appendChild(bar);
