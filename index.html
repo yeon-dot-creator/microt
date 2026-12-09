@@ -268,6 +268,7 @@ body.editing .addbar{display:block}
 .extbl .exv{white-space:pre-wrap;min-width:230px;max-width:340px;line-height:1.55}
 .extbl tbody tr:hover td{background:transparent}
 </style>
+.chip.chip-na{opacity:.72;font-style:italic}
 
 </head>
 <body>
@@ -1281,18 +1282,79 @@ var EXPO_FIELDS=[['feature','특징'],['products','제품군'],['products_note',
  ['group_notice','단체참가공고'],['application','참가신청서'],['floormap','플로어맵 · 참가사']];
 
 function expoShows(){return uniq(X.map(function(e){return e['분류'];}));}
-// '아랍에미리트(두바이)', '말레이시아\n(쿠알라룸푸르)' 같은 표기에서 나라만 떼어 낸다
+// 개최국 칸 표기가 제각각이라(도시·주·광역·순회) 나라 이름 하나로 맞춘다.
+var EXPO_NATIONS=['일본','미국','중국','한국','대만','홍콩','인도','인도네시아','베트남','태국',
+ '말레이시아','필리핀','싱가포르','아랍에미리트','사우디아라비아','카타르','쿠웨이트','튀르키예',
+ '러시아','브라질','아르헨티나','콜롬비아','영국','프랑스','독일','이탈리아','스페인','모나코',
+ '우즈베키스탄','우크라이나','호주','캐나다','멕시코','폴란드'];
+// 도시·주·다른 표기 → 나라
+var EXPO_ALIAS={'UK':'영국','터키':'튀르키예','이태리':'이탈리아','차이나':'중국','중국본토':'중국',
+ '두바이':'아랍에미리트','아부다비':'아랍에미리트','샤르자':'아랍에미리트','UAE':'아랍에미리트',
+ '마이애미':'미국','라스베가스':'미국','뉴저지':'미국','유타':'미국','매디슨':'미국',
+ '캘리포니아':'미국','뉴욕':'미국','올랜도':'미국','시카고':'미국',
+ '셴젠':'중국','선전':'중국','상하이':'중국','광저우':'중국','칭다오':'중국','베이징':'중국',
+ '방콕':'태국','쿠알라룸푸르':'말레이시아','자카르타':'인도네시아','호치민':'베트남','하노이':'베트남',
+ '마닐라':'필리핀','서울':'한국','타이베이':'대만','도쿄':'일본','오사카':'일본','뭄바이':'인도',
+ '리야드':'사우디아라비아','타슈켄트':'우즈베키스탄','모스크바':'러시아','키이우':'우크라이나',
+ '이스탄불':'튀르키예','시드니':'호주','볼로냐':'이탈리아','런던':'영국','파리':'프랑스'};
+function expoNation(tok){
+ var t=String(tok||'').replace(/[*\[\]]/g,'').trim();
+ if(!t)return '';
+ if(EXPO_NATIONS.indexOf(t)>=0)return t;
+ if(EXPO_ALIAS[t])return EXPO_ALIAS[t];
+ return '';
+}
+// 토큰을 쉼표·공백으로 쪼개 가며 나라를 찾는다
+function expoNationIn(text){
+ var t=String(text||'').trim(),n=expoNation(t);
+ if(n)return n;
+ var parts=t.split(/[,，·&/\s]+/);
+ for(var i=0;i<parts.length;i++){n=expoNation(parts[i]);if(n)return n;}
+ return '';
+}
+// '북미(마이애미)'→미국, '두바이'→아랍에미리트, '아시아 전역 순회 개최'→'' (나라 특정 불가)
 function expoCountry(e){
- var c=String(e['개최국']||'').split('\n')[0].trim();
- if(!c)return '';
- var m=c.match(/^([^(（]+)/);
- return (m?m[1]:c).trim();
+ var raw=String(e['개최국']||'').replace(/\n/g,' ').trim();
+ if(!raw)return '';
+ var head=raw.split(/[(（]/)[0],n=expoNationIn(head);
+ if(n)return n;
+ var m=raw.match(/[(（]([^)）]*)[)）]/);
+ if(m){n=expoNationIn(m[1]);if(n)return n;}
+ return '';
 }
 function expoCountries(){
- var m={};
- X.forEach(function(e){var c=expoCountry(e);if(c)m[c]=(m[c]||0)+1;});
- return Object.keys(m).sort(function(a,b){return m[b]-m[a]||a.localeCompare(b,'ko');})
+ var m={},none=0;
+ X.forEach(function(e){var c=expoCountry(e);if(c)m[c]=(m[c]||0)+1;else none++;});
+ var out=Object.keys(m).sort(function(a,b){return m[b]-m[a]||a.localeCompare(b,'ko');})
    .map(function(c){return {c:c,n:m[c]};});
+ if(none)out.push({c:NO_NATION,n:none});
+ return out;
+}
+var NO_NATION='개최국 미표기';
+// 같은 박람회가 전용 시트와 '뷰티박람회모음'에 둘 다 들어 있다. 개최국별로 볼 땐 한 쪽만 남긴다.
+// 회차가 많은 쪽 > 전용 시트 > 채워진 칸이 많은 쪽 순으로 고른다.
+var ROLLUP='뷰티박람회모음';
+function expoFilled(rows){
+ var n=0;
+ rows.forEach(function(r){for(var k in r)if(k.charAt(0)!=='_'&&r[k]!=null&&r[k]!=='')n++;});
+ return n;
+}
+function head1(v){return String(v==null?'':v).split('\n')[0].trim();}
+function expoDedupe(groups){
+ var best={},order=[];
+ groups.forEach(function(g){
+  // 모음 시트는 박람회명 아래에 개최지를 줄바꿈으로 붙여 둬서 첫 줄만 본다.
+  // 개최국은 원래 표기 그대로 써야 마이애미·라스베가스처럼 다른 개최지가 합쳐지지 않는다.
+  var key=head1(g.rows[0]['박람회명'])+'|'+head1(g.rows[0]['개최국']);
+  var score=[g.rows.length,g.show===ROLLUP?0:1,expoFilled(g.rows)];
+  if(!best[key]){best[key]={g:g,s:score,hidden:0};order.push(key);return;}
+  var b=best[key];b.hidden++;
+  for(var i=0;i<3;i++){
+   if(score[i]>b.s[i]){b.g=g;b.s=score;return;}
+   if(score[i]<b.s[i])return;
+  }
+ });
+ return order.map(function(k){return {g:best[k].g,hidden:best[k].hidden};});
 }
 
 function expoSeriesCard(rows, showName){
@@ -1346,7 +1408,7 @@ function drawExpo(){
 
  tabs.replaceChildren();
  var sw=el('div','exby');
- [['show','박람회별'],['country','국가별']].forEach(function(p){
+ [['show','박람회별'],['country','개최국별']].forEach(function(p){
   var b=el('button','tab'+(state.expoBy===p[0]?' on':''),p[1]);
   b.type='button';b.onclick=function(){state.expoBy=p[0];render();window.scrollTo(0,0);};
   sw.appendChild(b);
@@ -1362,19 +1424,26 @@ function drawExpo(){
   if(!state.expoCountry||!cs.some(function(x){return x.c===state.expoCountry;}))
    state.expoCountry=cs.length?cs[0].c:null;
   cs.forEach(function(x){
-   var b=el('button','chip'+(x.c===state.expoCountry?' on':''));
+   var b=el('button','chip'+(x.c===state.expoCountry?' on':'')+(x.c===NO_NATION?' chip-na':''));
    b.type='button';
    b.appendChild(el('span',null,x.c));
    b.appendChild(el('span','mut',String(x.n)));
    b.onclick=function(){state.expoCountry=x.c;render();window.scrollTo(0,0);};
    row.appendChild(b);
   });
-  var mine=X.filter(function(e){return expoCountry(e)===state.expoCountry;});
+  var mine=X.filter(function(e){return (expoCountry(e)||NO_NATION)===state.expoCountry;});
   var keys=uniq(mine.map(function(e){return e['분류']+'|'+e['계열'];}));
-  if(!keys.length)host.appendChild(el('p','empty','이 나라에서 열리는 박람회가 없습니다.'));
-  keys.forEach(function(k){
+  var groups=keys.map(function(k){
    var rows=mine.filter(function(e){return e['분류']+'|'+e['계열']===k;});
-   host.appendChild(expoSeriesCard(rows, rows[0]['분류']));
+   return {show:rows[0]['분류'],rows:rows};
+  });
+  if(state.expoCountry===NO_NATION)
+   host.appendChild(el('p','srcnote','개최국 칸에 나라가 적혀 있지 않거나 순회 개최라 나라를 정할 수 없는 회차입니다. 편집 모드에서 개최국을 적으면 해당 나라로 옮겨 갑니다.'));
+  if(!groups.length)host.appendChild(el('p','empty','이 나라에서 열리는 박람회가 없습니다.'));
+  expoDedupe(groups).forEach(function(d){
+   var card=expoSeriesCard(d.g.rows, d.g.show);
+   if(d.hidden)card.querySelector('.exhead').appendChild(el('span','mut','다른 분류 중복 '+d.hidden+'건 숨김'));
+   host.appendChild(card);
   });
   return;
  }
