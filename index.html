@@ -590,9 +590,9 @@ buildNotes();
   '바이어 유형':r.buyer_types,'거래액':r.deal_value,'딜 성사율':r.deal_rate,
   '미팅 성사율':r.meeting_rate,'전시면적 · 장소':r.floor_area,'추가 비용':r.extra_cost,
   '부스 최소 조건':r.booth_min,'스폰서십(최소)':r.sponsorship_min,'단체참가공고':r.group_notice,
-  '참가신청서':r.application,'플로어맵 · 참가사':r.floormap};});
+  '참가신청서':r.application,'플로어맵 · 참가사':r.floormap,_links:r.links||null};});
  XS=(RAW.expo_summary||[]).map(function(r){return{_t:'expo_summary',_id:r.id,_r:r,
-  분류:r.show,항목:r.label,내용:r.value};});
+  분류:r.show,항목:r.label,내용:r.value,URL:r.url};});
  SRC=RAW.sources.map(function(r){return{_t:'sources',_id:r.id,_r:r,항목:r.item,출처:r.source,출처URL:r.source_url};});
  if(state.country&&!C.some(function(c){return c['국가']===state.country;}))state.country=null;
  if(state.region&&!C.some(function(c){return c['지역']===state.region;}))state.region='';
@@ -1365,7 +1365,8 @@ function expoSeriesCard(rows, showName){
  if(showName)h.appendChild(el('span','exshow',showName));
  if(head['개최국'])h.appendChild(el('span','excountry',String(head['개최국']).split('\n')[0]));
  h.appendChild(el('span','mut',rows.length+'회차'));
- if(safe(head['URL']))h.appendChild(link(head['URL'],'공식 사이트 ↗'));
+ var hurl=safe(head['URL'])?head['URL']:(head._links&&head._links.url);
+ if(hurl)h.appendChild(link(hurl,'공식 사이트 ↗'));
  card.appendChild(h);
 
  var wrap=el('div','gridwrap'),t=el('table','extbl');
@@ -1376,12 +1377,14 @@ function expoSeriesCard(rows, showName){
  var tb=el('tbody');
  EXPO_FIELDS.forEach(function(f){
   var key=f[0]==='feature'?'특징':f[1];
-  if(!rows.some(function(r){return r[key];}))return;
+  var lk=function(r){return r._links&&r._links[f[0]];};
+  if(!rows.some(function(r){return r[key]||lk(r);}))return;
   var tr=el('tr');
   tr.appendChild(el('td','exk',f[1]));
   rows.forEach(function(r){
-   var td=el('td','exv'),v=r[key];
+   var td=el('td','exv'),v=r[key],u=lk(r);
    if(v&&/^https?:\/\//.test(String(v).trim()))td.appendChild(link(String(v).trim(),'링크 ↗'));
+   else if(u)td.appendChild(link(u,(v&&String(v).trim()?String(v).trim():'링크')+' ↗'));
    else td.appendChild(el('span',null,v||'—'));
    tr.appendChild(td);
   });
@@ -1464,7 +1467,8 @@ function drawExpo(){
   sums.forEach(function(r){
    var li=el('div','exsum-row');
    if(r['항목'])li.appendChild(el('span','exsum-k',r['항목']));
-   li.appendChild(el('span','exsum-v',r['내용']||''));
+   if(safe(r['URL']))li.appendChild(link(r['URL'],(r['내용']||'링크')+' ↗'));
+   else li.appendChild(el('span','exsum-v',r['내용']||''));
    if(editMode){
     var e2=el('button','mini','수정');e2.type='button';
     e2.onclick=function(){openEditor('expo_summary',r._r);};
