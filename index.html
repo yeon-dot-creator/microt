@@ -243,7 +243,11 @@ body.editing .addbar{display:block}
  border:1px solid var(--line);background:var(--bg);color:var(--mut);cursor:pointer;transition:.12s}
 .vtab:hover{color:var(--fg);border-color:var(--axis)}
 .vtab.on{background:var(--fg);border-color:var(--fg);color:var(--bg)}
-#expo-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}
+#expo-tabs{margin:0 0 18px}
+.exby{display:flex;gap:6px;margin:0 0 10px}
+.exrow{display:flex;flex-wrap:wrap;gap:6px}
+.exshow{font-size:11px;color:var(--mut);background:var(--soft);border:1px solid var(--line);
+ border-radius:999px;padding:1px 8px}
 .exsum{background:var(--soft);border:1px solid var(--line);border-radius:var(--r);
  padding:13px 15px;margin:0 0 16px;display:flex;flex-direction:column;gap:7px}
 .exsum-row{display:flex;gap:10px;align-items:baseline;font-size:12.5px;line-height:1.6}
@@ -508,7 +512,7 @@ var TXT={};
 var C=[],P=[],R=[],S=[],FA=[],SRC=[];
 var COL=['var(--c0)','var(--c1)','#7a8f6b','#9d6a7d'];
 var NS='http://www.w3.org/2000/svg';
-var state={region:'',country:null,view:'market',show:null};
+var state={region:'',country:null,view:'market',show:null,expoBy:'show',expoCountry:null};
 
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
 function sv(t,a){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);return e;}
@@ -1277,25 +1281,114 @@ var EXPO_FIELDS=[['feature','특징'],['products','제품군'],['products_note',
  ['group_notice','단체참가공고'],['application','참가신청서'],['floormap','플로어맵 · 참가사']];
 
 function expoShows(){return uniq(X.map(function(e){return e['분류'];}));}
+// '아랍에미리트(두바이)', '말레이시아\n(쿠알라룸푸르)' 같은 표기에서 나라만 떼어 낸다
+function expoCountry(e){
+ var c=String(e['개최국']||'').split('\n')[0].trim();
+ if(!c)return '';
+ var m=c.match(/^([^(（]+)/);
+ return (m?m[1]:c).trim();
+}
+function expoCountries(){
+ var m={};
+ X.forEach(function(e){var c=expoCountry(e);if(c)m[c]=(m[c]||0)+1;});
+ return Object.keys(m).sort(function(a,b){return m[b]-m[a]||a.localeCompare(b,'ko');})
+   .map(function(c){return {c:c,n:m[c]};});
+}
+
+function expoSeriesCard(rows, showName){
+ var head=rows[0];
+ var card=el('div','excard');
+ var h=el('div','exhead');
+ h.appendChild(el('span','exname',head['박람회명']||'이름 미상'));
+ if(showName)h.appendChild(el('span','exshow',showName));
+ if(head['개최국'])h.appendChild(el('span','excountry',String(head['개최국']).split('\n')[0]));
+ h.appendChild(el('span','mut',rows.length+'회차'));
+ if(safe(head['URL']))h.appendChild(link(head['URL'],'공식 사이트 ↗'));
+ card.appendChild(h);
+
+ var wrap=el('div','gridwrap'),t=el('table','extbl');
+ var thead=el('thead'),hr=el('tr');
+ hr.appendChild(el('th','exk','항목'));
+ rows.forEach(function(r){hr.appendChild(el('th',null,r['개최일정']||'—'));});
+ thead.appendChild(hr);t.appendChild(thead);
+ var tb=el('tbody');
+ EXPO_FIELDS.forEach(function(f){
+  var key=f[0]==='feature'?'특징':f[1];
+  if(!rows.some(function(r){return r[key];}))return;
+  var tr=el('tr');
+  tr.appendChild(el('td','exk',f[1]));
+  rows.forEach(function(r){
+   var td=el('td','exv'),v=r[key];
+   if(v&&/^https?:\/\//.test(String(v).trim()))td.appendChild(link(String(v).trim(),'링크 ↗'));
+   else td.appendChild(el('span',null,v||'—'));
+   tr.appendChild(td);
+  });
+  tb.appendChild(tr);
+ });
+ if(editMode){
+  var tr2=el('tr');tr2.appendChild(el('td','exk','편집'));
+  rows.forEach(function(r){
+   var td=el('td','exv');
+   var b2=el('button','mini','수정');b2.type='button';
+   b2.onclick=function(){openEditor('expos',r._r);};
+   td.appendChild(b2);tr2.appendChild(td);
+  });
+  tb.appendChild(tr2);
+ }
+ t.appendChild(tb);wrap.appendChild(t);card.appendChild(wrap);
+ return card;
+}
 
 function drawExpo(){
  var tabs=by('expo-tabs'),host=by('expo-body');
  if(!tabs||!host)return;
- var shows=expoShows();
- if(!shows.length){host.replaceChildren(el('p','empty','박람회 자료가 아직 없습니다.'));tabs.replaceChildren();return;}
- if(!state.show||shows.indexOf(state.show)<0)state.show=shows[0];
+ if(!X.length){host.replaceChildren(el('p','empty','박람회 자료가 아직 없습니다.'));tabs.replaceChildren();return;}
 
  tabs.replaceChildren();
+ var sw=el('div','exby');
+ [['show','박람회별'],['country','국가별']].forEach(function(p){
+  var b=el('button','tab'+(state.expoBy===p[0]?' on':''),p[1]);
+  b.type='button';b.onclick=function(){state.expoBy=p[0];render();window.scrollTo(0,0);};
+  sw.appendChild(b);
+ });
+ tabs.appendChild(sw);
+
+ var row=el('div','exrow');
+ tabs.appendChild(row);
+ host.replaceChildren();
+
+ if(state.expoBy==='country'){
+  var cs=expoCountries();
+  if(!state.expoCountry||!cs.some(function(x){return x.c===state.expoCountry;}))
+   state.expoCountry=cs.length?cs[0].c:null;
+  cs.forEach(function(x){
+   var b=el('chip'+(x.c===state.expoCountry?' on':''));
+   b.type='button';
+   b.appendChild(el('span',null,x.c));
+   b.appendChild(el('span','mut',String(x.n)));
+   b.onclick=function(){state.expoCountry=x.c;render();window.scrollTo(0,0);};
+   row.appendChild(b);
+  });
+  var mine=X.filter(function(e){return expoCountry(e)===state.expoCountry;});
+  var keys=uniq(mine.map(function(e){return e['분류']+'|'+e['계열'];}));
+  if(!keys.length)host.appendChild(el('p','empty','이 나라에서 열리는 박람회가 없습니다.'));
+  keys.forEach(function(k){
+   var rows=mine.filter(function(e){return e['분류']+'|'+e['계열']===k;});
+   host.appendChild(expoSeriesCard(rows, rows[0]['분류']));
+  });
+  return;
+ }
+
+ var shows=expoShows();
+ if(!state.show||shows.indexOf(state.show)<0)state.show=shows[0];
  shows.forEach(function(sh){
   var n=X.filter(function(e){return e['분류']===sh;}).length;
   var b=el('button','tab'+(sh===state.show?' on':''),sh+' '+n);
   b.type='button';b.onclick=function(){state.show=sh;render();window.scrollTo(0,0);};
-  tabs.appendChild(b);
+  row.appendChild(b);
  });
 
- host.replaceChildren();
- var mine=X.filter(function(e){return e['분류']===state.show;});
-
+ var mine2=X.filter(function(e){return e['분류']===state.show;});
  var sums=XS.filter(function(r){return r['분류']===state.show;});
  if(sums.length||editMode){
   var sb=el('div','exsum');
@@ -1311,69 +1404,28 @@ function drawExpo(){
    sb.appendChild(li);
   });
   host.appendChild(sb);
+  var mb=el('div','addbar');mb.id='add-exsum';host.appendChild(mb);
   mountAdd('add-exsum','expo_summary',{show:state.show},'+ 머리말 추가');
-  var mb=by('add-exsum');
-  if(!mb){mb=el('div','addbar');mb.id='add-exsum';host.appendChild(mb);
-   mountAdd('add-exsum','expo_summary',{show:state.show},'+ 머리말 추가');}
  }
 
- uniq(mine.map(function(e){return e['계열'];})).forEach(function(sn){
-  var rows=mine.filter(function(e){return e['계열']===sn;});
-  var head=rows[0];
-  var card=el('div','excard');
-  var h=el('div','exhead');
-  var nm=el('span','exname',head['박람회명']||'이름 미상');
-  h.appendChild(nm);
-  if(head['개최국'])h.appendChild(el('span','excountry',String(head['개최국']).split('\n')[0]));
-  h.appendChild(el('span','mut',rows.length+'회차'));
-  if(safe(head['URL']))h.appendChild(link(head['URL'],'공식 사이트 ↗'));
-  card.appendChild(h);
-
-  var used=EXPO_FIELDS.filter(function(f){
-   return rows.some(function(r){return r[f[0]==='feature'?'특징':f[1]];});
-  });
-  var wrap=el('div','gridwrap'),t=el('table','extbl');
-  var thead=el('thead'),hr=el('tr');
-  hr.appendChild(el('th','exk','항목'));
-  rows.forEach(function(r){hr.appendChild(el('th',null,r['개최일정']||'—'));});
-  thead.appendChild(hr);t.appendChild(thead);
-  var tb=el('tbody');
-  EXPO_FIELDS.forEach(function(f){
-   var key=f[0]==='feature'?'특징':f[1];
-   if(!rows.some(function(r){return r[key];}))return;
-   var tr=el('tr');
-   tr.appendChild(el('td','exk',f[1]));
-   rows.forEach(function(r){
-    var td=el('td','exv');
-    var v=r[key];
-    if(v&&/^https?:\/\//.test(String(v).trim()))td.appendChild(link(String(v).trim(),'링크 ↗'));
-    else td.appendChild(el('span',null,v||'—'));
-    tr.appendChild(td);
-   });
-   tb.appendChild(tr);
-  });
-  if(editMode){
-   var tr2=el('tr');tr2.appendChild(el('td','exk','편집'));
-   rows.forEach(function(r){
-    var td=el('td','exv');
-    var b2=el('button','mini','수정');b2.type='button';
-    b2.onclick=function(){openEditor('expos',r._r);};
-    td.appendChild(b2);tr2.appendChild(td);
-   });
-   tb.appendChild(tr2);
-  }
-  t.appendChild(tb);wrap.appendChild(t);card.appendChild(wrap);
+ uniq(mine2.map(function(e){return e['계열'];})).forEach(function(sn){
+  var rows=mine2.filter(function(e){return e['계열']===sn;});
+  var card=expoSeriesCard(rows,null);
   if(editMode){
    var ab=el('div','addbar');ab.id='add-ex-'+sn;card.appendChild(ab);
+   host.appendChild(card);
    mountAdd('add-ex-'+sn,'expos',
-    {show:state.show,series_no:sn,name:head['박람회명'],url:head['URL'],country:head['개최국']},
+    {show:state.show,series_no:sn,name:rows[0]['박람회명'],url:rows[0]['URL'],country:rows[0]['개최국']},
     '+ 회차 추가');
+   return;
   }
   host.appendChild(card);
  });
  if(editMode){
   var ab2=el('div','addbar');ab2.id='add-ex-new';host.appendChild(ab2);
-  mountAdd('add-ex-new','expos',{show:state.show,series_no:(Math.max.apply(null,[0].concat(mine.map(function(e){return +e['계열']||0;})))+1)},'+ 새 박람회 추가');
+  mountAdd('add-ex-new','expos',{show:state.show,
+   series_no:(Math.max.apply(null,[0].concat(mine2.map(function(e){return +e['계열']||0;})))+1)},
+   '+ 새 박람회 추가');
  }
 }
 function renderHome(){
