@@ -328,6 +328,11 @@ h4{font-size:13.5px;font-weight:650;margin:0 0 5px}
    <p class="sub" data-tk="sec.prev.desc"></p>
    <div class="tw"><table id="t-prev"></table></div>
    <div class="addbar" id="add-prev"></div>
+   <div class="card" id="prev-trend-card" style="margin-top:14px" hidden>
+    <h4 data-tk="card.prevtrend.title">연도별 환자 수 추이</h4>
+    <div id="p-prevtrend"></div>
+    <div class="addbar" id="add-prev-year"></div>
+   </div>
   </div>
 
   <div class="blk" id="sec-surg" hidden>
@@ -511,7 +516,7 @@ function norm(){
   통화코드:r.currency_code,터피네올:r.terpineol?'O':'',티트리:r.tea_tree?'O':'',주요성분:r.key_ingredient,판매처:r.listing,판매처URL:r.listing_url,비고:r.note,사진:r.photo_key};});
  R=RAW.registry.map(function(r){return{_t:'registry',_id:r.id,_r:r,국가:r.country,기기:r.device,등록제품명:r.product_name,
   현지등록권자:r.holder,등록권자URL:r.holder_url,등록번호:r.reg_id,일자:r.reg_date,레지스트리URL:r.registry_url};});
- S=RAW.surgery.map(function(r){return{_t:'surgery',_id:r.id,_r:r,국가:r.country,지표:r.metric,단위:r.unit,연도:+r.year,값:+r.value,출처:r.source,출처URL:r.source_url};});
+ S=RAW.surgery.map(function(r){return{_t:'surgery',_id:r.id,_r:r,국가:r.country,구분:r.kind||'수술 현황',지표:r.metric,단위:r.unit,연도:+r.year,값:+r.value,출처:r.source,출처URL:r.source_url};});
  buildTexts();
  if(RAW.texts.length)cacheSave();
 buildNotes();
@@ -576,7 +581,9 @@ var FORMS={
   {k:'product_name',l:'등록 제품명',t:'text'},{k:'holder',l:'현지 등록권자',t:'text'},{k:'holder_url',l:'등록권자 주소',t:'url'},
   {k:'reg_id',l:'등록번호',t:'text'},{k:'reg_date',l:'일자',t:'text'},{k:'registry_url',l:'레지스트리 주소',t:'url'}]},
  surgery:{label:'연도별 수치',fields:[
-  {k:'country',l:'국가',t:'select',o:countryOpts,req:1},{k:'metric',l:'지표',t:'text',req:1},
+  {k:'country',l:'국가',t:'select',o:countryOpts,req:1},
+  {k:'kind',l:'구분 — 어느 항목 아래에 넣을지',t:'select',o:function(){return ['수술 현황','유병률'];},noEmpty:1},
+  {k:'metric',l:'지표',t:'text',req:1},
   {k:'year',l:'연도',t:'num',req:1},{k:'value',l:'값',t:'num',req:1},{k:'unit',l:'단위',t:'text'},
   {k:'source',l:'출처 이름',t:'text'},{k:'source_url',l:'출처 주소',t:'url'}]},
  countries:{label:'국가',fields:[
@@ -1280,7 +1287,7 @@ function render(){
      memo=factsRest(),devn=factsFor(['기기 등록']),
      prods=prodFor(),regs=regFor(),sur=surFor();
  var P0={country:c['국가']};
- by('sec-prev').hidden=!(prev.length||editMode);
+ by('sec-prev').hidden=!(prev.length||sur.some(function(r){return r['구분']==='유병률';})||editMode);
  by('sec-surg').hidden=!(surg.length||sur.length||editMode);
  by('sec-dev').hidden=!(regs.length||devn.length||editMode);
  by('sec-fee').hidden=!(fee.length||editMode);
@@ -1296,7 +1303,8 @@ function render(){
  mountAdd('add-nation','countries',{region:(state.region||c['지역'])},'+ 국가 추가');
  mountAdd('add-prev','facts',{country:c['국가'],kind:'유병률'},'+ 유병률 항목 추가');
  mountAdd('add-surg','facts',{country:c['국가'],kind:'수술 현황'},'+ 수술 현황 추가');
- mountAdd('add-year','surgery',{country:c['국가']},'+ 연도별 수치 추가');
+ mountAdd('add-year','surgery',{country:c['국가'],kind:'수술 현황'},'+ 연도별 수치 추가');
+ mountAdd('add-prev-year','surgery',{country:c['국가'],kind:'유병률'},'+ 연도별 환자 수 추가');
  mountAdd('add-dev','registry',{country:c['국가']},'+ 기기 등록 추가');
  mountAdd('add-fee','facts',{country:c['국가'],kind:'수가'},'+ 수가·조달 추가');
  mountAdd('add-prod','products',{country:c['국가'],currency:c['현지통화']},'+ 제품 추가');
@@ -1309,13 +1317,18 @@ function render(){
   dn.appendChild(p);});
 
  by('trend-card').classList.toggle('hide',!sur.length);
- drawShare(sur);drawTrend(sur);drawProdStats(prods);drawProducts(prods);drawSrc(c,sur,regs);
+ var surS=sur.filter(function(r){return r['구분']!=='유병률';});
+ var surP=sur.filter(function(r){return r['구분']==='유병률';});
+ var pc=by('prev-trend-card');
+ if(pc)pc.hidden=!(surP.length||editMode);
+ if(pc&&!pc.hidden)drawTrend(surP,'p-prevtrend','연도별 환자 수는 아직 없습니다.');
+ drawShare(surS);drawTrend(surS);drawProdStats(prods);drawProducts(prods);drawSrc(c,sur,regs);
  drawCompare();
 }
 
-function drawTrend(rows){
- var box=by('p-trend');box.replaceChildren();
- if(!rows.length){box.appendChild(el('p','empty','연도별 수치는 아직 없습니다.'));return;}
+function drawTrend(rows,boxId,emptyMsg){
+ var box=by(boxId||'p-trend');box.replaceChildren();
+ if(!rows.length){box.appendChild(el('p','empty',emptyMsg||'연도별 수치는 아직 없습니다.'));return;}
  var series=uniq(rows.map(function(r){return r['지표'];}));
  if(series.length>1){var lg=el('div','legend');series.forEach(function(n,i){var w=el('span','lg');
   var sw=el('i','sw');sw.style.background=COL[i%COL.length];w.appendChild(sw);w.appendChild(el('span',null,n));lg.appendChild(w);});box.appendChild(lg);}
