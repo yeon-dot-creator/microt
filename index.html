@@ -201,6 +201,18 @@ body.editing .addbar{display:block}
 .srcnote{font-size:12px;line-height:1.6;color:var(--mut);margin:3px 0 0;padding-left:2px;max-width:78ch;white-space:pre-wrap}
 .srcnote-all{opacity:.7}
 .srcnote-btn{margin-left:8px;vertical-align:1px}
+.shcard{background:var(--bg);border:1px solid var(--line);border-radius:var(--r);
+ padding:14px 16px;margin-bottom:12px;box-shadow:var(--sh)}
+.shhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:9px}
+.shbrand{font-size:14.5px;font-weight:650}
+.shgap{font-size:12px;color:var(--warn);font-variant-numeric:tabular-nums}
+.shtable{width:100%;border-collapse:collapse;font-size:12.5px}
+.shtable td{padding:7px 8px;border-top:1px solid var(--line);vertical-align:top}
+.shtable tr:first-child td{border-top:0}
+.shc{white-space:nowrap}
+.shp{white-space:nowrap;font-variant-numeric:tabular-nums}
+.linkish{font:inherit;font-size:12.5px;background:none;border:0;padding:0;color:var(--c0);cursor:pointer;text-align:left}
+.linkish:hover{text-decoration:underline}
 </style>
 
 </head>
@@ -298,6 +310,12 @@ h4{font-size:13.5px;font-weight:650;margin:0 0 5px}
   <h3 data-tk="home.title">조사 현황</h3>
   <p class="sub" data-tk="home.desc"></p>
   <div id="home-body"></div>
+ </section>
+
+ <section id="shared" hidden>
+  <h3 data-tk="sec.shared.title">여러 나라에서 파는 제품</h3>
+  <p class="sub" data-tk="sec.shared.desc"></p>
+  <div id="shared-body"></div>
  </section>
 
  <section id="profile" hidden>
@@ -1080,6 +1098,83 @@ function summarize(name){
  };
 }
 var BADGES=[['유병률','유병률'],['수술 현황','수술'],['수가','수가'],['공공조달','조달'],['제도·보험','제도']];
+// 제품명에서 브랜드·포장·일반 단어를 걷어내고 남는 첫 낱말로 같은 제품을 묶는다
+var GENERIC=['eyelid','eyelids','eye','eyes','lid','lids','lash','lashes','eyelash','eyelashes',
+ 'cleanser','cleansing','clean','cleaning','wipe','wipes','pad','pads','foam','gel','solution',
+ 'spray','swab','swabs','scrub','care','daily','sterile','hygiene','moisturizing','mousse',
+ 'plus','original','soft','gentle','liquid','kit','by','for','and','the','de','x',
+ '개입','매','리퀴드','세정제','클리너'];
+function prodKey(p){
+ var name=String(p['제품명']||'').toLowerCase();
+ name=name.replace(/\([^)]*\)/g,' ').replace(/\[[^\]]*\]/g,' ');
+ name=name.replace(/[0-9]+\s?(ml|g|gr|oz|개입|매|pcs|pieces)?/g,' ');
+ var brand=String(p['브랜드']||'').toLowerCase().replace(/[^a-z0-9가-힣]+/g,' ').trim().split(/\s+/);
+ var skip={};GENERIC.concat(brand).forEach(function(w){if(w)skip[w]=1;});
+ var toks=name.replace(/[^a-z0-9가-힣]+/g,' ').trim().split(/\s+/)
+   .filter(function(w){return w.length>1&&!skip[w];});
+ if(!toks.length)return '';
+ return (p['브랜드']?String(p['브랜드']).toLowerCase().replace(/\s+/g,''):'')+'|'+toks[0];
+}
+function sharedGroups(){
+ var g={};
+ P.forEach(function(p){
+  var k=prodKey(p);if(!k)return;
+  (g[k]=g[k]||[]).push(p);
+ });
+ return Object.keys(g).map(function(k){return g[k];})
+  .filter(function(rows){
+   return uniq(rows.map(function(p){return p['국가'];})).length>1;
+  })
+  .sort(function(a,b){return b.length-a.length;});
+}
+// 용량 칸이 비어 있으면 제품명 안의 (50ml)·(30개입) 같은 표기를 빌려 쓴다
+function volOf(p){
+ if(p['용량'])return p['용량'];
+ var m=String(p['제품명']||'').match(/(\d+(?:[.,]\d+)?\s?(?:ml|g|gr|oz)|\d+\s?(?:개입|매|pcs|pieces|wipes|pads))/i);
+ return m?m[1].replace(/\s+/g,''):'';
+}
+function drawShared(){
+ var sec=by('shared'),host=by('shared-body');
+ if(!sec||!host)return;
+ var groups=sharedGroups();
+ sec.hidden=!groups.length;
+ host.replaceChildren();
+ groups.forEach(function(rows){
+  rows=rows.slice().sort(function(a,b){return (krwOf(a).v||0)-(krwOf(b).v||0);});
+  var card=el('div','shcard');
+  var head=el('div','shhead');
+  head.appendChild(el('span','shbrand',rows[0]['브랜드']||'브랜드 미상'));
+  head.appendChild(el('span','mut',uniq(rows.map(function(p){return p['국가'];})).length+'개국'));
+  var kws=rows.map(function(p){return krwOf(p).v;}).filter(function(v){return v!=null&&v>0;});
+  if(kws.length>1){
+   var lo=Math.min.apply(null,kws),hi=Math.max.apply(null,kws);
+   head.appendChild(el('span','shgap',fi(Math.round(lo))+'~'+fi(Math.round(hi))+'원'
+     +(lo>0?' · '+(hi/lo).toFixed(1)+'배 차이':'')));
+  }
+  card.appendChild(head);
+  var t=el('table','shtable'),tb=el('tbody');
+  rows.forEach(function(p){
+   var tr=el('tr');
+   var tdc=el('td','shc');
+   var cb=el('button','linkish',p['국가']);cb.type='button';
+   cb.onclick=function(){goCountry(p['국가']);};
+   tdc.appendChild(cb);tr.appendChild(tdc);
+   tr.appendChild(el('td',null,p['제품명']||'—'));
+   tr.appendChild(el('td','mut',volOf(p)||'—'));
+   var kw=krwOf(p);
+   var tdp=el('td','shp');
+   tdp.appendChild(el('b',null,kw.v==null?'—':fi(Math.round(kw.v))+'원'));
+   if(p['현지가']!=null)tdp.appendChild(el('span','mut',' · '+fi(p['현지가'])+' '+(p['통화']||kw.cc||'')));
+   tr.appendChild(tdp);
+   var tdl=el('td');
+   if(safe(p['판매처URL']))tdl.appendChild(link(p['판매처URL'],'판매처 ↗'));
+   tr.appendChild(tdl);
+   tb.appendChild(tr);
+  });
+  t.appendChild(tb);card.appendChild(t);
+  host.appendChild(card);
+ });
+}
 function renderHome(){
  var host=by('home-body');if(!host)return;
  host.replaceChildren();
@@ -1133,6 +1228,7 @@ function render(){
  document.querySelectorAll('#home').forEach(function(x){x.hidden=!home;});
  document.querySelectorAll('#profile').forEach(function(x){x.hidden=home;});
  document.querySelectorAll('#compare').forEach(function(x){x.hidden=!home;});
+ if(!home&&by('shared'))by('shared').hidden=true;
  set('n-countries',C.length);set('n-facts',FA.length);
  set('n-srcs',FA.filter(function(f){return f['출처URL'];}).length);
  set('n-products',P.length);set('n-reg',R.length);
@@ -1151,7 +1247,7 @@ function render(){
   b.onclick=function(){goCountry(x['국가']);};
   chips.appendChild(b);});
 
- if(home){renderHome();drawCompare();mountAdd('add-nation','countries',{region:state.region||''},'+ 국가 추가');return;}
+ if(home){renderHome();drawShared();drawCompare();mountAdd('add-nation','countries',{region:state.region||''},'+ 국가 추가');return;}
  var c=cur();if(!c){state.country=null;return;}
  var head=by('p-head');head.replaceChildren();
  var back=el('button','backbtn',T('home.back','← 전체 보기'));back.type='button';
