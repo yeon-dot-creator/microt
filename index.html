@@ -213,6 +213,31 @@ body.editing .addbar{display:block}
 .shp{white-space:nowrap;font-variant-numeric:tabular-nums}
 .linkish{font:inherit;font-size:12.5px;background:none;border:0;padding:0;color:var(--c0);cursor:pointer;text-align:left}
 .linkish:hover{text-decoration:underline}
+.gridwrap{overflow-x:auto;margin:2px 0 0}
+.gridtbl{border-collapse:collapse;font-size:12.5px;min-width:100%}
+.gridtbl th{position:static;background:var(--soft);font-size:11px;font-weight:600;color:var(--mut);
+ padding:6px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;cursor:default}
+.gridtbl th.gm{text-align:left}
+.gridtbl td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:right;
+ vertical-align:top;white-space:nowrap}
+.gridtbl tbody tr:hover td{background:transparent}
+.gm{text-align:left;max-width:260px;white-space:normal}
+.gmname{font-weight:600}
+.gmunit{font-size:11px;color:var(--mut)}
+.gval{font-variant-numeric:tabular-nums}
+.gpct{font-size:10.5px;color:var(--mut);font-variant-numeric:tabular-nums;margin-top:1px}
+.gpct.up{color:var(--ok)}
+.gpct.down{color:var(--bad)}
+.gin{width:92px;font:inherit;font-size:12.5px;text-align:right;padding:4px 6px;
+ border:1px solid transparent;border-radius:6px;background:transparent;color:var(--fg);
+ font-variant-numeric:tabular-nums}
+.gin:hover{border-color:var(--line)}
+.gin:focus{border-color:var(--c0);background:var(--bg)}
+.gin:disabled{opacity:.5}
+.yrin{width:72px;font:inherit;font-size:11.5px;padding:3px 6px;border:1px dashed var(--line);
+ border-radius:6px;background:transparent;color:var(--mut)}
+.gnote{font-size:11.5px;color:var(--mut);margin:8px 0 0}
+.srcline{font-size:11.5px;margin:8px 0 0}
 </style>
 
 </head>
@@ -340,10 +365,8 @@ h4{font-size:13.5px;font-weight:650;margin:0 0 5px}
    <p class="sub" data-tk="sec.surg.desc"></p>
    <div class="tw"><table id="t-surg"></table></div>
    <div class="addbar" id="add-surg"></div>
-   <div class="two" style="margin-top:14px">
-    <div class="card" id="trend-card"><h4 data-tk="card.trend.title">연도별 추이</h4><div id="p-trend"></div><div class="addbar" id="add-year"></div></div>
-    <div class="card" id="p-share"></div>
-   </div>
+   <div class="card" id="trend-card" style="margin-top:14px"><h4 data-tk="card.trend.title">연도별 추이</h4><div id="p-trend"></div><div class="addbar" id="add-year"></div></div>
+   <div class="card" id="p-share" style="margin-top:12px"></div>
   </div>
 
   <div class="blk" id="sec-dev" hidden>
@@ -1326,34 +1349,107 @@ function render(){
  drawCompare();
 }
 
+function pct(cur,prev){
+ if(prev==null||cur==null||!(prev>0))return null;
+ return (cur-prev)/prev*100;
+}
+async function saveCell(ctx,year,raw,done){
+ var v=String(raw||'').replace(/,/g,'').trim();
+ var row=ctx.byYear[year];
+ try{
+  if(v===''){
+   if(row){var d=await sb.from('surgery').delete().match({id:row._id});if(d.error)throw d.error;}
+  }else{
+   var n=Number(v);
+   if(isNaN(n)){alert('숫자만 넣어 주세요.');return done(false);}
+   var who=(session&&session.user&&session.user.email)||null;
+   if(row){
+    var u=await sb.from('surgery').update({value:n,updated_by:who}).match({id:row._id});
+    if(u.error)throw u.error;
+   }else{
+    var i=await sb.from('surgery').insert({country:ctx.country,kind:ctx.kind,metric:ctx.metric,
+      unit:ctx.unit||null,year:+year,value:n,source:ctx.source||null,source_url:ctx.source_url||null,
+      updated_by:who});
+    if(i.error)throw i.error;
+   }
+  }
+  await reload();
+  done(true);
+ }catch(e){ alert('저장하지 못했습니다 — '+((e&&e.message)||e)); done(false); }
+}
+// 엑셀처럼 연도를 가로로 펼치고, 칸 아래에 전년 대비 증감률을 같이 보여 준다
 function drawTrend(rows,boxId,emptyMsg){
  var box=by(boxId||'p-trend');box.replaceChildren();
- if(!rows.length){box.appendChild(el('p','empty',emptyMsg||'연도별 수치는 아직 없습니다.'));return;}
- var series=uniq(rows.map(function(r){return r['지표'];}));
- if(series.length>1){var lg=el('div','legend');series.forEach(function(n,i){var w=el('span','lg');
-  var sw=el('i','sw');sw.style.background=COL[i%COL.length];w.appendChild(sw);w.appendChild(el('span',null,n));lg.appendChild(w);});box.appendChild(lg);}
- var host=el('div','host');box.appendChild(host);
- var g=svgIn(host,210),s=g.s,m={t:16,r:58,b:28,l:56};
- s.setAttribute('aria-label',state.country+' 연도별 추이');
- var yrs=uniq(rows.map(function(r){return r['연도'];})).sort(function(a,b){return a-b;});
- var mx=nice(Math.max.apply(null,rows.map(function(r){return r['값'];}))*1.15);
- var y=lin(0,mx,g.h-m.b,m.t);
- var x=function(v){return yrs.length<2?(m.l+g.w-m.r)/2:m.l+yrs.indexOf(v)*(g.w-m.r-m.l)/(yrs.length-1);};
- ticks(mx,4).forEach(function(t){s.appendChild(sv('line',{x1:m.l,x2:g.w-m.r,y1:y(t),y2:y(t),stroke:'var(--grid)'}));txt(s,m.l-7,y(t)+4,'tick',fi(t),'end');});
- yrs.forEach(function(v){txt(s,x(v),g.h-m.b+16,'tick',v,'middle');});
- var tip=tipFor(host);
- series.forEach(function(n,i){
-  var d=rows.filter(function(r){return r['지표']===n;}).sort(function(a,b){return a['연도']-b['연도'];});
-  s.appendChild(sv('polyline',{points:d.map(function(r){return x(r['연도'])+','+y(r['값']);}).join(' '),fill:'none',stroke:COL[i%COL.length],'stroke-width':1.9}));
-  d.forEach(function(r){var cc=sv('circle',{cx:x(r['연도']),cy:y(r['값']),r:3.6,fill:COL[i%COL.length]});
-   cc.style.cursor=editMode?'pointer':'default';
-   cc.addEventListener('pointerenter',function(){tip.show([{k:r['지표'],v:''},{k:r['연도']+'년',v:fi(r['값'])+(r['단위']||'')}],x(r['연도']),y(r['값']));});
-   cc.addEventListener('pointerleave',tip.hide);
-   if(editMode)cc.addEventListener('click',function(){tip.hide();openEditor('surgery',r._r);});
-   s.appendChild(cc);});
-  var last=d[d.length-1];txt(s,x(last['연도'])+5,y(last['값'])+4,'vlab',fi(last['값']),'start');});
- if(rows[0]['출처']){var p=el('p','srcline');p.appendChild(link(rows[0]['출처URL'],rows[0]['출처']+(safe(rows[0]['출처URL'])?' ↗':'')));box.appendChild(p);}
+ if(!rows.length&&!editMode){box.appendChild(el('p','empty',emptyMsg||'연도별 수치는 아직 없습니다.'));return;}
+ var kind=(rows[0]&&rows[0]['구분'])||(boxId==='p-prevtrend'?'유병률':'수술 현황');
+ var years=uniq(rows.map(function(r){return +r['연도'];})).sort(function(a,b){return a-b;});
+ var extra=box.dataset.extraYear?+box.dataset.extraYear:null;
+ if(extra&&years.indexOf(extra)<0)years.push(extra),years.sort(function(a,b){return a-b;});
+ var metrics=uniq(rows.map(function(r){return r['지표'];}));
+ if(!metrics.length&&!editMode){box.appendChild(el('p','empty',emptyMsg||'연도별 수치는 아직 없습니다.'));return;}
+
+ var wrap=el('div','gridwrap'),t=el('table','gridtbl');
+ var th=el('thead'),hr=el('tr');
+ hr.appendChild(el('th','gm','지표'));
+ years.forEach(function(y){hr.appendChild(el('th',null,String(y)));});
+ if(editMode){
+  var add=el('th','gadd');
+  var ai=el('input');ai.type='number';ai.placeholder='+ 연도';ai.className='yrin';
+  ai.onchange=function(){
+   var y=+this.value;
+   if(y>1900&&y<2200){box.dataset.extraYear=y;drawTrend(rows,boxId,emptyMsg);}
+  };
+  add.appendChild(ai);hr.appendChild(add);
+ }
+ th.appendChild(hr);t.appendChild(th);
+
+ var tb=el('tbody');
+ metrics.forEach(function(mt){
+  var mine=rows.filter(function(r){return r['지표']===mt;});
+  var byYear={};mine.forEach(function(r){byYear[+r['연도']]=r;});
+  var unit=(mine[0]&&mine[0]['단위'])||'';
+  var ctx={country:state.country,kind:kind,metric:mt,unit:unit,
+           source:mine[0]&&mine[0]['출처'],source_url:mine[0]&&mine[0]['출처URL'],byYear:byYear};
+  var tr=el('tr');
+  var tdm=el('td','gm');
+  tdm.appendChild(el('span','gmname',mt));
+  if(unit)tdm.appendChild(el('span','gmunit',' ('+unit+')'));
+  tr.appendChild(tdm);
+  var prevVal=null;
+  years.forEach(function(y){
+   var r=byYear[y],val=r?+r['값']:null;
+   var td=el('td','gc');
+   if(editMode){
+    var inp=el('input');inp.className='gin';inp.value=(val==null?'':fi(val));
+    inp.onfocus=function(){this.value=(val==null?'':String(val));};
+    inp.onblur=function(){
+     var self=this,raw=self.value;
+     if(String(raw).replace(/,/g,'').trim()===String(val==null?'':val))return self.value=(val==null?'':fi(val));
+     self.disabled=true;
+     saveCell(ctx,y,raw,function(){self.disabled=false;});
+    };
+    inp.onkeydown=function(e){if(e.key==='Enter')this.blur();};
+    td.appendChild(inp);
+   }else{
+    td.appendChild(el('span','gval',val==null?'—':fi(val)));
+   }
+   var p=pct(val,prevVal);
+   if(p!=null){
+    var cl='gpct '+(p>0.05?'up':(p<-0.05?'down':''));
+    td.appendChild(el('div',cl,(p>0?'+':'')+p.toFixed(1)+'%'));
+   }
+   if(val!=null)prevVal=val;
+   tr.appendChild(td);
+  });
+  if(editMode)tr.appendChild(el('td','gadd'));
+  tb.appendChild(tr);
+ });
+ t.appendChild(tb);wrap.appendChild(t);box.appendChild(wrap);
+ if(editMode)box.appendChild(el('p','gnote','칸을 눌러 바로 고칠 수 있습니다. 비우고 나가면 그 해 수치가 지워집니다. 증감률은 직전 값과 비교해 자동 계산됩니다.'));
+ var src=rows.filter(function(r){return safe(r['출처URL']);})[0];
+ if(src){var p2=el('p','srcline');p2.appendChild(link(src['출처URL'],(src['출처']||'출처')+' ↗'));box.appendChild(p2);}
 }
+
 function drawShare(rows){
  var box=by('p-share');box.replaceChildren();box.classList.remove('hide');
  var series=uniq(rows.map(function(r){return r['지표'];}));
