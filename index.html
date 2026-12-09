@@ -498,8 +498,8 @@ const PHOTOS = {"d3fdd3a4c7784429216c748fa2c9931b": "data:image/jpeg;base64,/9j/
 </script>
 <script>
 /* ============ 설정 ============ */
-const SUPABASE_URL = 'https://aidycduzojznncxklunq.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_fqclVlsqN3lnASUAk_oqbA_XxKcdjBH';
+const SUPABASE_URL = '__SUPABASE_URL__';
+const SUPABASE_ANON_KEY = '__SUPABASE_ANON_KEY__';
 /* 편집용 공용 계정. 수파베이스 Authentication → Users 에 이 주소로 사용자를 만들고
    비밀번호를 정하세요. 사이트에서는 비밀번호만 입력합니다. */
 const EDITOR_EMAIL = 'edit@microt.app';
@@ -1362,7 +1362,7 @@ function drawExpo(){
   if(!state.expoCountry||!cs.some(function(x){return x.c===state.expoCountry;}))
    state.expoCountry=cs.length?cs[0].c:null;
   cs.forEach(function(x){
-   var b=el('chip'+(x.c===state.expoCountry?' on':''));
+   var b=el('button','chip'+(x.c===state.expoCountry?' on':''));
    b.type='button';
    b.appendChild(el('span',null,x.c));
    b.appendChild(el('span','mut',String(x.n)));
@@ -1528,7 +1528,8 @@ function render(){
  if(c['비고'])head.appendChild(el('p','phead-flag',c['비고']));
 
  var k=by('p-kpis');k.replaceChildren();
- [['안과의사_백만명당','안과의사 (백만명당)',f1,null],['인구','전체 인구',fi,c['인구_출처URL']],
+ var osrc=srcFor('안과의사 분포 (백만명당)');
+ [['안과의사_백만명당','안과의사 (백만명당)',f1,osrc&&osrc['출처URL']],['인구','전체 인구',fi,c['인구_출처URL']],
   ['스킨케어_1인당_USD','1인당 스킨케어 매출',usd,c['스킨케어_출처URL']],
   ['퍼스널케어_1인당_USD','1인당 퍼스널케어 매출',usd,c['퍼스널케어_출처URL']]].forEach(function(q){
   var t=el('div','kpi');t.appendChild(el('div','kpi-h',q[1]));
@@ -1801,6 +1802,11 @@ function noteFor(url,country){
  if(!url)return null;
  return SN[country+'|'+url]||SN['*|'+url]||null;
 }
+// 전역 '출처' 표에서 항목 이름으로 한 줄 찾는다 (안과의사 백만명당 근거 논문 등)
+function srcFor(item){
+ for(var i=0;i<SRC.length;i++)if(SRC[i]['항목']===item)return SRC[i];
+ return null;
+}
 function drawSrc(c,sur,regs){
  var box=by('p-src');box.replaceChildren();
  var seen={},items=[];
@@ -1810,6 +1816,8 @@ function drawSrc(c,sur,regs){
  regs.forEach(function(r){add('의료기기 레지스트리',r['레지스트리URL']);});
  add('Statista 스킨케어',c['스킨케어_출처URL']);add('Statista 퍼스널케어',c['퍼스널케어_출처URL']);
  add('KOSIS 세계속의한국 (인구)',c['인구_출처URL']);
+ if(c['안과의사_백만명당']!=null){var os=srcFor('안과의사 분포 (백만명당)');
+  if(os)add(os['출처']||'안과의사 인프라',os['출처URL']);}
  var np=prodFor().filter(function(p){return safe(p['판매처URL']);}).length;
  if(!items.length&&!np){box.appendChild(el('p','empty','연결된 출처가 아직 없습니다.'));return;}
  var ul=el('ul','srclist');
