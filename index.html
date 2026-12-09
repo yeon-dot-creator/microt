@@ -238,6 +238,31 @@ body.editing .addbar{display:block}
  border-radius:6px;background:transparent;color:var(--mut)}
 .gnote{font-size:11.5px;color:var(--mut);margin:8px 0 0}
 .srcline{font-size:11.5px;margin:8px 0 0}
+.viewsw{display:flex;gap:6px;margin:0 0 14px}
+.vtab{font:inherit;font-size:13px;font-weight:550;padding:7px 15px;border-radius:999px;
+ border:1px solid var(--line);background:var(--bg);color:var(--mut);cursor:pointer;transition:.12s}
+.vtab:hover{color:var(--fg);border-color:var(--axis)}
+.vtab.on{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+#expo-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}
+.exsum{background:var(--soft);border:1px solid var(--line);border-radius:var(--r);
+ padding:13px 15px;margin:0 0 16px;display:flex;flex-direction:column;gap:7px}
+.exsum-row{display:flex;gap:10px;align-items:baseline;font-size:12.5px;line-height:1.6}
+.exsum-k{flex:0 0 auto;min-width:88px;font-weight:600;color:var(--mut)}
+.exsum-v{white-space:pre-wrap}
+.excard{background:var(--bg);border:1px solid var(--line);border-radius:var(--r);
+ padding:15px 16px;margin:0 0 14px;box-shadow:var(--sh)}
+.exhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:11px}
+.exname{font-size:15px;font-weight:650;letter-spacing:-.01em}
+.excountry{font-size:12.5px;color:var(--c0)}
+.extbl{border-collapse:collapse;font-size:12px;min-width:100%}
+.extbl th{position:static;background:var(--soft);font-size:11px;font-weight:600;color:var(--mut);
+ padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;cursor:default}
+.extbl td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.extbl .exk{white-space:nowrap;color:var(--mut);font-weight:600;font-size:11.5px;
+ background:var(--bg);position:sticky;left:0;border-right:1px solid var(--line)}
+.extbl th.exk{background:var(--soft)}
+.extbl .exv{white-space:pre-wrap;min-width:230px;max-width:340px;line-height:1.55}
+.extbl tbody tr:hover td{background:transparent}
 </style>
 
 </head>
@@ -325,7 +350,12 @@ h4{font-size:13.5px;font-weight:650;margin:0 0 5px}
 
  <p class="lead" data-tk="site.lead"></p>
 
- <div class="nav">
+ <div class="viewsw">
+  <button class="vtab on" type="button" id="v-market">안과시장</button>
+  <button class="vtab" type="button" id="v-expo">해외 박람회</button>
+ </div>
+
+ <div class="nav" id="nav">
   <div class="tabs" id="region-tabs"></div>
   <div class="chips" id="country-chips"></div>
   <div class="addbar" id="add-nation"></div>
@@ -335,6 +365,11 @@ h4{font-size:13.5px;font-weight:650;margin:0 0 5px}
   <h3 data-tk="home.title">조사 현황</h3>
   <p class="sub" data-tk="home.desc"></p>
   <div id="home-body"></div>
+ </section>
+
+ <section id="expo" hidden>
+  <div class="tabs" id="expo-tabs"></div>
+  <div id="expo-body"></div>
  </section>
 
  <section id="shared" hidden>
@@ -468,12 +503,12 @@ const EDITOR_EMAIL = 'edit@microt.app';
 
 (function(){
 var sb=null, session=null, editMode=false;
-var RAW={countries:[],facts:[],products:[],registry:[],surgery:[],sources:[],texts:[],source_notes:[]};
+var RAW={countries:[],facts:[],products:[],registry:[],surgery:[],sources:[],texts:[],source_notes:[],expos:[],expo_summary:[]};
 var TXT={};
 var C=[],P=[],R=[],S=[],FA=[],SRC=[];
 var COL=['var(--c0)','var(--c1)','#7a8f6b','#9d6a7d'];
 var NS='http://www.w3.org/2000/svg';
-var state={region:'',country:null};
+var state={region:'',country:null,view:'market',show:null};
 
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
 function sv(t,a){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);return e;}
@@ -543,6 +578,16 @@ function norm(){
  buildTexts();
  if(RAW.texts.length)cacheSave();
 buildNotes();
+ X=(RAW.expos||[]).map(function(r){return{_t:'expos',_id:r.id,_r:r,
+  분류:r.show,계열:r.series_no,박람회명:r.name,특징:r.feature,URL:r.url,개최국:r.country,
+  개최일정:r.schedule,'제품군':r.products,'제품군 특이사항':r.products_note,'참가사 수':r.exhibitors,
+  '주요 판매국':r.top_sellers,'총 방문인원':r.visitors,'주요 바이어·방문국':r.top_buyers,
+  '바이어 유형':r.buyer_types,'거래액':r.deal_value,'딜 성사율':r.deal_rate,
+  '미팅 성사율':r.meeting_rate,'전시면적 · 장소':r.floor_area,'추가 비용':r.extra_cost,
+  '부스 최소 조건':r.booth_min,'스폰서십(최소)':r.sponsorship_min,'단체참가공고':r.group_notice,
+  '참가신청서':r.application,'플로어맵 · 참가사':r.floormap};});
+ XS=(RAW.expo_summary||[]).map(function(r){return{_t:'expo_summary',_id:r.id,_r:r,
+  분류:r.show,항목:r.label,내용:r.value};});
  SRC=RAW.sources.map(function(r){return{_t:'sources',_id:r.id,_r:r,항목:r.item,출처:r.source,출처URL:r.source_url};});
  if(state.country&&!C.some(function(c){return c['국가']===state.country;}))state.country=null;
  if(state.region&&!C.some(function(c){return c['지역']===state.region;}))state.region='';
@@ -628,6 +673,23 @@ var FORMS={
   {k:'country',l:'적용 범위',t:'select',o:scopeOpts,noEmpty:1},
   {k:'note',l:'들어가는 방법 · 보는 법',t:'area',wide:1,
    hint:'예: 상단 Statistiques 메뉴 → Open CCAM → 연도 선택 후 CSV 내려받기. 코드는 BFGA368.'}]},
+ expos:{label:'박람회 회차',fields:[
+  {k:'show',l:'분류',t:'text',req:1},{k:'series_no',l:'계열 번호 — 같은 박람회·개최지끼리 같은 번호',t:'num',req:1},
+  {k:'name',l:'박람회명',t:'text',req:1},{k:'country',l:'개최국',t:'text'},
+  {k:'url',l:'공식 사이트',t:'url',wide:1},{k:'schedule',l:'개최 일정 · 연도',t:'text'},
+  {k:'feature',l:'특징',t:'area',wide:1},
+  {k:'products',l:'제품군',t:'area',wide:1},{k:'products_note',l:'제품군 특이사항',t:'area',wide:1},
+  {k:'exhibitors',l:'참가사 수',t:'area'},{k:'top_sellers',l:'주요 판매국',t:'area',wide:1},
+  {k:'visitors',l:'총 방문인원',t:'area'},{k:'top_buyers',l:'주요 바이어·방문국',t:'area',wide:1},
+  {k:'buyer_types',l:'바이어 유형',t:'area',wide:1},{k:'deal_value',l:'거래액',t:'area'},
+  {k:'deal_rate',l:'딜 성사율',t:'area'},{k:'meeting_rate',l:'미팅 성사율',t:'area'},
+  {k:'floor_area',l:'전시면적 · 장소',t:'area'},{k:'extra_cost',l:'추가 비용',t:'area'},
+  {k:'booth_min',l:'부스 최소 조건',t:'area',wide:1},{k:'sponsorship_min',l:'스폰서십(최소)',t:'area',wide:1},
+  {k:'group_notice',l:'단체참가공고',t:'text'},{k:'application',l:'참가신청서',t:'text'},
+  {k:'floormap',l:'플로어맵 · 참가사리스트',t:'text'},{k:'sort_order',l:'정렬',t:'num'}]},
+ expo_summary:{label:'박람회 머리말',fields:[
+  {k:'show',l:'분류',t:'text',req:1},{k:'label',l:'항목',t:'text'},
+  {k:'value',l:'내용',t:'area',wide:1},{k:'sort_order',l:'정렬',t:'num'}]},
  texts:{label:'문구',fields:[
   {k:'label',l:'어디에 쓰이는 문구인지',t:'text',roEdit:1},
   {k:'key',l:'문구 코드',t:'text',roEdit:1,req:1},
@@ -1207,6 +1269,113 @@ function drawShared(){
   host.appendChild(card);
  });
 }
+var EXPO_FIELDS=[['feature','특징'],['products','제품군'],['products_note','제품군 특이사항'],
+ ['exhibitors','참가사 수'],['top_sellers','주요 판매국'],['visitors','총 방문인원'],
+ ['top_buyers','주요 바이어·방문국'],['buyer_types','바이어 유형'],['deal_value','거래액'],
+ ['deal_rate','딜 성사율'],['meeting_rate','미팅 성사율'],['floor_area','전시면적 · 장소'],
+ ['extra_cost','추가 비용'],['booth_min','부스 최소 조건'],['sponsorship_min','스폰서십(최소)'],
+ ['group_notice','단체참가공고'],['application','참가신청서'],['floormap','플로어맵 · 참가사']];
+
+function expoShows(){return uniq(X.map(function(e){return e['분류'];}));}
+
+function drawExpo(){
+ var tabs=by('expo-tabs'),host=by('expo-body');
+ if(!tabs||!host)return;
+ var shows=expoShows();
+ if(!shows.length){host.replaceChildren(el('p','empty','박람회 자료가 아직 없습니다.'));tabs.replaceChildren();return;}
+ if(!state.show||shows.indexOf(state.show)<0)state.show=shows[0];
+
+ tabs.replaceChildren();
+ shows.forEach(function(sh){
+  var n=X.filter(function(e){return e['분류']===sh;}).length;
+  var b=el('button','tab'+(sh===state.show?' on':''),sh+' '+n);
+  b.type='button';b.onclick=function(){state.show=sh;render();window.scrollTo(0,0);};
+  tabs.appendChild(b);
+ });
+
+ host.replaceChildren();
+ var mine=X.filter(function(e){return e['분류']===state.show;});
+
+ var sums=XS.filter(function(r){return r['분류']===state.show;});
+ if(sums.length||editMode){
+  var sb=el('div','exsum');
+  sums.forEach(function(r){
+   var li=el('div','exsum-row');
+   if(r['항목'])li.appendChild(el('span','exsum-k',r['항목']));
+   li.appendChild(el('span','exsum-v',r['내용']||''));
+   if(editMode){
+    var e2=el('button','mini','수정');e2.type='button';
+    e2.onclick=function(){openEditor('expo_summary',r._r);};
+    li.appendChild(e2);
+   }
+   sb.appendChild(li);
+  });
+  host.appendChild(sb);
+  mountAdd('add-exsum','expo_summary',{show:state.show},'+ 머리말 추가');
+  var mb=by('add-exsum');
+  if(!mb){mb=el('div','addbar');mb.id='add-exsum';host.appendChild(mb);
+   mountAdd('add-exsum','expo_summary',{show:state.show},'+ 머리말 추가');}
+ }
+
+ uniq(mine.map(function(e){return e['계열'];})).forEach(function(sn){
+  var rows=mine.filter(function(e){return e['계열']===sn;});
+  var head=rows[0];
+  var card=el('div','excard');
+  var h=el('div','exhead');
+  var nm=el('span','exname',head['박람회명']||'이름 미상');
+  h.appendChild(nm);
+  if(head['개최국'])h.appendChild(el('span','excountry',String(head['개최국']).split('\n')[0]));
+  h.appendChild(el('span','mut',rows.length+'회차'));
+  if(safe(head['URL']))h.appendChild(link(head['URL'],'공식 사이트 ↗'));
+  card.appendChild(h);
+
+  var used=EXPO_FIELDS.filter(function(f){
+   return rows.some(function(r){return r[f[0]==='feature'?'특징':f[1]];});
+  });
+  var wrap=el('div','gridwrap'),t=el('table','extbl');
+  var thead=el('thead'),hr=el('tr');
+  hr.appendChild(el('th','exk','항목'));
+  rows.forEach(function(r){hr.appendChild(el('th',null,r['개최일정']||'—'));});
+  thead.appendChild(hr);t.appendChild(thead);
+  var tb=el('tbody');
+  EXPO_FIELDS.forEach(function(f){
+   var key=f[0]==='feature'?'특징':f[1];
+   if(!rows.some(function(r){return r[key];}))return;
+   var tr=el('tr');
+   tr.appendChild(el('td','exk',f[1]));
+   rows.forEach(function(r){
+    var td=el('td','exv');
+    var v=r[key];
+    if(v&&/^https?:\/\//.test(String(v).trim()))td.appendChild(link(String(v).trim(),'링크 ↗'));
+    else td.appendChild(el('span',null,v||'—'));
+    tr.appendChild(td);
+   });
+   tb.appendChild(tr);
+  });
+  if(editMode){
+   var tr2=el('tr');tr2.appendChild(el('td','exk','편집'));
+   rows.forEach(function(r){
+    var td=el('td','exv');
+    var b2=el('button','mini','수정');b2.type='button';
+    b2.onclick=function(){openEditor('expos',r._r);};
+    td.appendChild(b2);tr2.appendChild(td);
+   });
+   tb.appendChild(tr2);
+  }
+  t.appendChild(tb);wrap.appendChild(t);card.appendChild(wrap);
+  if(editMode){
+   var ab=el('div','addbar');ab.id='add-ex-'+sn;card.appendChild(ab);
+   mountAdd('add-ex-'+sn,'expos',
+    {show:state.show,series_no:sn,name:head['박람회명'],url:head['URL'],country:head['개최국']},
+    '+ 회차 추가');
+  }
+  host.appendChild(card);
+ });
+ if(editMode){
+  var ab2=el('div','addbar');ab2.id='add-ex-new';host.appendChild(ab2);
+  mountAdd('add-ex-new','expos',{show:state.show,series_no:(Math.max.apply(null,[0].concat(mine.map(function(e){return +e['계열']||0;})))+1)},'+ 새 박람회 추가');
+ }
+}
 function renderHome(){
  var host=by('home-body');if(!host)return;
  host.replaceChildren();
@@ -1256,6 +1425,15 @@ function renderHome(){
 
 function render(){
  paintTexts();
+ var ex=state.view==='expo';
+ by('v-market').className='vtab'+(ex?'':' on');
+ by('v-expo').className='vtab'+(ex?' on':'');
+ by('expo').hidden=!ex;
+ by('nav').hidden=ex;
+ ['home','shared','profile','compare'].forEach(function(id){
+  var n=by(id);if(n&&ex)n.hidden=true;
+ });
+ if(ex){drawExpo();return;}
  var home=!state.country;
  document.querySelectorAll('#home').forEach(function(x){x.hidden=!home;});
  document.querySelectorAll('#profile').forEach(function(x){x.hidden=home;});
@@ -1726,7 +1904,8 @@ function withTimeout(promise, ms, label){
 }
 async function reload(){
  var plan=[['countries','sort_order'],['facts','sort_order'],['products',null],
-           ['registry',null],['surgery','year'],['sources','sort_order'],['texts','sort_order'],['source_notes',null]];
+           ['registry',null],['surgery','year'],['sources','sort_order'],['texts','sort_order'],['source_notes',null],
+  ['expos','sort_order'],['expo_summary','sort_order']];
  topMsg('자료를 불러오는 중…');
  var settled=await Promise.all(plan.map(function(pair){
   var q=sb.from(pair[0]).select('*');
@@ -1795,6 +1974,8 @@ async function boot(){
   var onBack=(e.target===this&&mDown===this);mDown=null;
   if(onBack)closeEditor();
  });
+ by('v-market').onclick=function(){state.view='market';render();window.scrollTo(0,0);};
+ by('v-expo').onclick=function(){state.view='expo';render();window.scrollTo(0,0);};
  by('imp-go').onclick=runImport;
  by('imp-go2').onclick=runPaste;
  by('imp-url').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();runImport();}});
